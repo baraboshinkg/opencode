@@ -28,6 +28,7 @@ impl binding::Service for PluginsHost {
     ) -> JsResult<()> {
         run_on_server_with_apply(
             self.app_half,
+            self.half.server.as_deref(),
             Vec::new(),
             done,
             move |srv| Box::pin(async move { match srv.list_plugins(dir.as_deref()).await {
@@ -97,11 +98,12 @@ fn run_on_server<R: EncodeData + Send + 'static>(
     done: TypedCompleter<R>,
     work: impl FnOnce(opencode_kit::client::Server) -> opencode_kit::async_task::BoxFuture<'static, R> + Send + 'static,
 ) {
-    run_on_server_with_apply(app_half, fallback, done, move |srv| Box::pin(async move { (work(srv).await, ()) }), |_, _, _| {});
+    run_on_server_with_apply(app_half, None, fallback, done, move |srv| Box::pin(async move { (work(srv).await, ()) }), |_, _, _| {});
 }
 
 fn run_on_server_with_apply<R, A>(
     app_half: bool,
+    origin_server: Option<&str>,
     fallback: R,
     done: TypedCompleter<R>,
     work: impl FnOnce(opencode_kit::client::Server) -> opencode_kit::async_task::BoxFuture<'static, (R, A)> + Send + 'static,
@@ -110,6 +112,18 @@ fn run_on_server_with_apply<R, A>(
     R: EncodeData + Send + 'static,
     A: Send + 'static,
 {
+    if let Some(origin) = origin_server {
+        let srv = crate::servers::runtime::listed()
+            .into_iter()
+            .find(|l| !l.signed_out && l.key.as_str() == origin)
+            .map(|l| l.server);
+        if let Some(srv) = srv {
+            crate::plugin_host::tasks::run_async(async move { done.resolve(work(srv).await.0) });
+        } else {
+            done.resolve(fallback);
+        }
+        return;
+    }
     if app_half {
         if let Some(own) = crate::servers::runtime::own_server() {
             crate::plugin_host::tasks::run_async(async move { done.resolve(work(own).await.0) });

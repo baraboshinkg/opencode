@@ -16,7 +16,7 @@ export const PluginHandler = HttpApiBuilder.group(Api, "server.plugin", (handler
     .handle("plugin.gui", (ctx) =>
       Effect.gen(function* () {
         const plugins = yield* Plugin.Service
-        const bundle = yield* plugins.gui(ctx.query.id)
+        const bundle = yield* plugins.gui(ctx.query.id, { includeFiles: ctx.query.include === "files" })
         if (!bundle)
           return yield* new PluginNotFoundError({
             pluginID: ctx.query.id,

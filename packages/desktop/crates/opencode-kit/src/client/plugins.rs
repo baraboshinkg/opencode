@@ -183,8 +183,13 @@ impl Server {
         &self,
         dir: Option<&str>,
         id: &str,
+        include_files: bool,
     ) -> Result<PluginEndpoint<Option<PluginGuiDescriptor>>, WireError> {
-        let base = format!("/api/plugin/gui?id={}", encode_component(id));
+        let base = if include_files {
+            format!("/api/plugin/gui?id={}&include=files", encode_component(id))
+        } else {
+            format!("/api/plugin/gui?id={}", encode_component(id))
+        };
         let path = with_location_query(&base, dir);
         match self.get_ready(&path).await {
             Ok(v) => match parse_plugin_gui(&v) {

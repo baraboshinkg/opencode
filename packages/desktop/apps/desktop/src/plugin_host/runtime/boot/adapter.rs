@@ -86,11 +86,12 @@ pub(in crate::plugin_host::runtime) fn save_record(
     id: &str,
     then: Option<SaveRecordCallback>,
 ) {
+    let key = app.plugins.record_key(id).into_owned();
     let record = opencode_storage::PluginRecord {
-        enabled: app.plugins.disabled.contains(id).then_some(false),
-        trusted: app.plugins.trusted.get(id).cloned(),
+        enabled: app.plugins.disabled.contains(key.as_str()).then_some(false),
+        trusted: app.plugins.trusted.get(key.as_str()).cloned(),
     };
-    let (deliver, who) = (app.deliverer(), id.to_owned());
+    let (deliver, who) = (app.deliverer(), key.clone());
     let line = format!(
         "{} enabled={} trusted={}",
         who,
@@ -102,7 +103,7 @@ pub(in crate::plugin_host::runtime) fn save_record(
     );
     eprintln!("plugins: record saving: {line}");
     crate::storage::plugin_record(
-        id,
+        &key,
         record,
         Box::new(move |result| {
             let result = result.map_err(|e| e.0);
@@ -321,6 +322,7 @@ fn commit_adopted(app: &mut App, adopted: AdoptedPlugin) {
             caps,
             opts,
             found.provenance,
+            found.server.map(Arc::from),
         ),
         precompiled,
     };

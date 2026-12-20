@@ -548,6 +548,13 @@ pub struct PluginListOutput {
 pub struct PluginGuiInput {
     pub location: Option<LocationQueryInput>,
     pub id: PluginID,
+    pub include: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PluginGuiFile {
+    pub path: String,
+    pub content: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -556,6 +563,8 @@ pub struct PluginGuiBundle {
     pub manifest: String,
     pub revision: String,
     pub options: IndexMap<String, serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<PluginGuiFile>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

@@ -156,6 +156,10 @@ it.live("serves a local plugin's Psychoscript GUI manifest, and reloads it alone
     })
     // Windows receive the revision, so it is opaque: the plugin's options never reach them.
     expect(served?.revision).toMatch(/^[0-9a-f]{64}$/)
+    expect(served?.files).toBeUndefined()
+    const withFiles = yield* plugins.gui(id, { includeFiles: true })
+    expect(withFiles?.files?.map((f) => f.path)).toContain("plugin.toml")
+    expect(withFiles?.revision).not.toBe(served?.revision)
     expect(yield* plugins.gui(Plugin.ID.make("missing"))).toBeUndefined()
 
     // Editing only plugin.toml reloads the GUI without restarting the server entry.

@@ -21,11 +21,15 @@ opencode-plugin-spec = { path = "../opencode-plugin-spec" }
 opencode-ui = { path = "../opencode-ui" }
 rune.workspace = true
 rune-kit.workspace = true
-# Precompiled-bytecode runtime only on wasm32 (drops all 15 oxc_* crates from app_bg.wasm);
-# native desktop re-enables `compiler` below for disk plugins, hot reload, and console eval.
-rune-psychoscript = { workspace = true, default-features = false, features = ["runtime", "serde"] }
+# Keep `compiler` and `rune-toml` enabled on wasm32 too so web can compile remote/server
+# `./gui-experimental` `plugin.toml` + JS/TS packages client-side without `.psbc` version skew.
+# `engine.rs` puts `Script`/`Compiled` behind the lazy `#[rune::split("psychoscript")]` chunk so
+# the 15 `oxc_*` crates stay out of initial `app_bg.wasm`. (Splitting `oxc_*` into a separate chunk
+# from `psychoscript` requires decoupling `ModuleSlot::get_or_compile` from `compile_one` upstream.)
+rune-psychoscript = { workspace = true, default-features = false, features = ["runtime", "compiler", "serde"] }
 rune-sha.workspace = true
 rune-theme-opencode.workspace = true
+rune-toml.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
 qrcode = { version = "0.14", default-features = false }
@@ -34,8 +38,6 @@ qrcode = { version = "0.14", default-features = false }
 getrandom = "0.4"
 net-trust = { path = "../net-trust" }
 notify = "8"
-rune-psychoscript = { workspace = true, default-features = false, features = ["runtime", "compiler", "serde"] }
-rune-toml.workspace = true
 tungstenite = { version = "0.28", default-features = false, features = ["handshake", "__rustls-tls"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

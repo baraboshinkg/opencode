@@ -486,7 +486,7 @@ const EndpointPluginList = (raw: RawClient["server.plugin"]) => (input?: PluginL
 
 const EndpointPluginGui = (raw: RawClient["server.plugin"]) => (input: PluginGuiInput) =>
   preserveEffect<PluginGuiOutput>()(
-    raw["plugin.gui"]({ query: { location: input["location"], id: input["id"] } }).pipe(
+    raw["plugin.gui"]({ query: { location: input["location"], id: input["id"], include: input["include"] } }).pipe(
       Effect.mapError(mapClientError),
     ),
   )

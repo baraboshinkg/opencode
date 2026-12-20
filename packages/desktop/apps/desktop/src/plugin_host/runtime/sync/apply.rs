@@ -59,11 +59,12 @@ fn sync_dir_origin(app: &mut App, idx: usize, files: Option<&DirFiles>) -> bool 
 pub(super) fn stop_plugin_in_window(app: &mut App, id: &str, auth: &PluginAuth) -> bool {
     let mut changed = false;
     let invalidated = matches!(auth.trust, TrustSync::Invalidated { .. });
+    let rec_key = app.plugins.record_key(id).into_owned();
     if auth.disabled {
-        changed |= app.plugins.disabled.insert(id.to_owned());
+        changed |= app.plugins.disabled.insert(rec_key.clone());
     }
     if matches!(auth.trust, TrustSync::Revoked | TrustSync::Invalidated { .. }) {
-        changed |= app.plugins.trusted.remove(id).is_some();
+        changed |= app.plugins.trusted.remove(&rec_key).is_some();
     }
     if let Some(idx) = app.plugins.find(id) {
         if let TrustSync::Invalidated { hash, files } = &auth.trust {
@@ -89,11 +90,12 @@ pub(super) fn apply_settled_state(app: &mut App, id: &str, auth: &PluginAuth) ->
     if auth.disabled {
         return stop_plugin_in_window(app, id, auth);
     }
-    let mut changed = app.plugins.disabled.remove(id);
+    let rec_key = app.plugins.record_key(id).into_owned();
+    let mut changed = app.plugins.disabled.remove(&rec_key);
     match &auth.trust {
         TrustSync::Granted { hash, durable, files } => {
-            if app.plugins.trusted.get(id).map(String::as_str) != Some(hash.as_str()) {
-                app.plugins.trusted.insert(id.to_owned(), hash.clone());
+            if app.plugins.trusted.get(&rec_key).map(String::as_str) != Some(hash.as_str()) {
+                app.plugins.trusted.insert(rec_key.clone(), hash.clone());
                 changed = true;
             }
             if app.plugins.find(id).is_none() {
@@ -137,7 +139,7 @@ pub(super) fn apply_settled_state(app: &mut App, id: &str, auth: &PluginAuth) ->
             }
         }
         TrustSync::Invalidated { hash, files } => {
-            changed |= app.plugins.trusted.remove(id).is_some();
+            changed |= app.plugins.trusted.remove(&rec_key).is_some();
             if let Some(idx) = app.plugins.find(id)
                 && app.plugins.list[idx].tier.needs_trust()
             {
