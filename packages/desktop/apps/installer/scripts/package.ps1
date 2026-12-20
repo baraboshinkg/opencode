@@ -6,7 +6,7 @@
 #   OpenCode-Rune-<version>-windows-<arch>-setup.exe  the setup, with the .tar.zst payload embedded
 #
 #   pwsh apps/installer/scripts/package.ps1 -Out <folder> [-Profile release|dev] [-Arch x64|arm64]
-#        [-Cargo <command>] [-Payload <archive>] [-NoPgo] [-StaleProfileOk]
+#        [-Cargo <command>] [-Tar <command>] [-Payload <archive>] [-NoPgo] [-StaleProfileOk]
 #        [-PgoTrain dll|one-file] [-PgoProfile <path>] [-PgoStamp <path>] [-PgoRawDir <dir>]
 #        [-StageOnly]
 #
@@ -16,6 +16,7 @@
 # -Payload builds only the setup, around an archive (.tar.zst or .zip) built before: the release
 # workflow's package-windows job wraps the .tar.zst of the install folder that sign-windows signed,
 # so the setup installs the same signed files the updater downloads. It writes the setup alone.
+# -Tar allows a compatible bsdtar executable when the Windows system tar lacks zstd options.
 #
 # PGO A/B & training options (forwarded to apps/desktop/scripts/release.ps1):
 #   -NoPgo / OPENCODE_NO_PGO=1 / OPENCODE_RUNE_PGO_USE=0
@@ -56,7 +57,8 @@ param(
     [string] $PgoProfile = '',
     [string] $PgoStamp = '',
     [string] $PgoRawDir = '',
-    [switch] $StageOnly
+    [switch] $StageOnly,
+    [string] $Tar = "$env:SystemRoot\System32\tar.exe"
 )
 $ErrorActionPreference = 'Stop'
 
@@ -267,7 +269,7 @@ if ($Payload) {
     Remove-Item -Force $tarZst -ErrorAction SilentlyContinue
     $entries = @(Get-ChildItem -LiteralPath $stage | Sort-Object Name | ForEach-Object Name)
     $zstLevel = if ($channel -eq 'stable') { 19 } else { 3 }
-    & "$env:SystemRoot\System32\tar.exe" --format paxr --zstd --options "zstd:compression-level=$zstLevel,zstd:threads=0" -cf $tarZst -C $stage -- @entries
+    & $Tar --format paxr --zstd --options "zstd:compression-level=$zstLevel,zstd:threads=0" -cf $tarZst -C $stage -- @entries
     if ($LASTEXITCODE -ne 0) { throw "creating $tarZst failed" }
     $embed = $tarZst
     Remove-Item -Recurse -Force $stage
