@@ -29,6 +29,7 @@ target
 .direnv/
 
 # Local dev files
+/Local-Agent-Configuration.md
 opencode-dev
 RELEASE_REVIEW.md
 logs/
@@ -38,3 +39,8 @@ tsconfig.tsbuildinfo
 
 # Legal drafts pending review are kept outside the repository; never copy them in.
 legal-drafts-private/
+# Migration specifications are versioned; execution artifacts stay local.
+/tasks/*
+!/tasks/task[0-9][0-9]/
+/tasks/task[0-9][0-9]/*
+!/tasks/task[0-9][0-9]/task.md
