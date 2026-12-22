@@ -5,6 +5,10 @@ description: Use when interactively running, debugging, or verifying opencode's 
 
 # Debugging opencode itself
 
+## Migration task scope
+
+For migration tasks, follow the repository AGENTS.md and the assigned task. Use only the dedicated test profile, mock provider and test-owned service described by TASK-30. Treat all examples below that refer to installed sessions, shared daemons, default-profile logs, package installation or dev:live as upstream reference material requiring separate user authorization. If a test profile or service has not yet been prepared, report the dependency to the orchestrator. For interactive test launches use the test profile and standalone mode where applicable.
+
 Workflow for interactively exercising the CLI/TUI and server while developing in this repo. All commands below run from `packages/cli` unless noted otherwise.
 
 ## Server/client model

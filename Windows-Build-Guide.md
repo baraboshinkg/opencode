@@ -62,6 +62,8 @@
 
 ## 3. Локальное окружение и установка инструментов
 
+Для текущих задач миграции среда уже подготовлена. Команды установки, загрузки и восстановления зависимостей ниже относятся к первичному развёртыванию. При повторной сборке используйте существующие инструменты и локальные кэши. В оболочке сборки задайте `$env:CARGO_NET_OFFLINE = 'true'`. При отсутствии зависимости сообщите точный блокер, загрузки выполняются только по отдельному согласованию.
+
 Команды выполняются в PowerShell 7. Запускайте их в отдельном процессе оболочки, открытом в корне репозитория. Переменные действуют в рамках этого процесса и его дочерних процессов.
 
 Рабочий каталог этого компьютера — D:\SysAdmin\AgentTools\Projects\opencode-2.х\ (последняя буква в имени кириллическая). Для общего случая путь вычисляется из текущего каталога.
@@ -132,10 +134,14 @@ if (!(Test-Path -LiteralPath $wasmBin)) {
     if ($LASTEXITCODE) { throw 'Extraction failed' }
 }
 
-# Задайте точный путь к установленному Bun 1.4.4.
-$bun = (Get-Command bun -CommandType Application).Source
-# На текущем ПК также доступна проверенная копия в соседнем проекте:
-# D:\SysAdmin\AgentTools\Projects\opencode-compaction-build-20261123\bun-windows-x64\bun.exe
+# Сначала используйте Bun из PATH, затем проверенную копию текущей среды.
+$bunCommand = Get-Command bun -CommandType Application -ErrorAction SilentlyContinue
+if ($bunCommand) {
+    $bun = $bunCommand.Source
+} else {
+    $bun = Join-Path (Split-Path -Parent $repo) 'opencode-compaction-build-20261123\bun-windows-x64\bun.exe'
+    if (!(Test-Path -LiteralPath $bun -PathType Leaf)) { throw 'Bun 1.4.4 не найден' }
+}
 $env:PATH = "$wasmBin;$(Split-Path -Parent $bun);$(Join-Path $env:USERPROFILE '.cargo\bin');" + $env:PATH
 if ((& $bun --version) -ne '1.4.4') { throw 'Нужен Bun 1.4.4' }
 if ((& wasm-bindgen --version) -ne 'wasm-bindgen 0.2.129') { throw 'Нужен wasm-bindgen 0.2.129' }
@@ -203,7 +209,7 @@ cargo +1.99.1 fetch --locked --target x86_64-pc-windows-msvc --target wasm32-unk
 if ($LASTEXITCODE) { throw 'Cargo fetch failed' }
 ~~~
 
-Web-сборщик также компилирует отдельные workspace Rune CLI, Mermaid, Spell и Terminal Wasm. При первой сборке им могут понадобиться дополнительные зависимости из собственных lock-файлов. Оставляйте прокси настроенным до завершения Web-сборки. При упаковке после полной компиляции можно использовать CARGO_NET_OFFLINE=true.
+Web-сборщик также компилирует отдельные workspace Rune CLI, Mermaid, Spell и Terminal Wasm. При первой сборке им могут понадобиться дополнительные зависимости из собственных lock-файлов. При отдельно согласованной первоначальной загрузке используйте утверждённый прокси. Повторные сборки и упаковку с подготовленным кэшем выполняйте с CARGO_NET_OFFLINE=true.
 
 Команды Cargo запускаются из packages/desktop, как требуется в [AGENTS.md](AGENTS.md) и [desktop/AGENTS.md](packages/desktop/AGENTS.md).
 
@@ -217,6 +223,8 @@ Web-сборщик также компилирует отдельные workspac
 | Ghostty VT | https://tip.files.ghostty.org/83fb95624b0439ee660c2679b43b38c8b63769cd/libghostty-vt-source.tar.gz | ed57ae9b95581c88f2614e976c1d3f146c02d443a3c26139200eb9de6e645eb4 |
 
 Задайте собственный каталог Ghostty до запуска Cargo, чтобы не использовать автоматический общий кэш приложения.
+
+При повторной сборке проверяйте артефакты Ghostty для конкретной архитектуры и закреплённой версии. Для неизменённого нативного baseline штатная переменная `GHOSTTY_VT_LIB` позволяет использовать подтверждённую ранее собранную `ghostty-vt-static.lib` без запуска Zig. Для Web требуется соответствующая WASM-библиотека. Если нужно пересобрать Ghostty из исходников, `CARGO_NET_OFFLINE` сам по себе не ограничивает Zig. Используйте поддерживаемый `GHOSTTY_ZIG_SYSTEM_DIR` с подготовленным набором закреплённых пакетов и прекращайте сборку при недостающей зависимости.
 
 ~~~powershell
 $env:GHOSTTY_VT_CACHE_DIR = $ghost
@@ -272,11 +280,13 @@ $env:CARGO_PROFILE_RELEASE_LTO = 'thin'
 $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '16'
 $env:CARGO_PROFILE_RELEASE_DEBUG = '0'
 $env:OPENCODE_WEB_FAST = '1'
-$env:CARGO_NET_OFFLINE = 'false'
+$env:CARGO_NET_OFFLINE = 'true'
 $webOut = Join-Path $base 'web'
 & .\scripts\web.ps1 -NoServe -FastRelease -Out $webOut
 if ($LASTEXITCODE) { throw 'Web build failed' }
 ~~~
+
+Пример рассчитан на подготовленный кэш. Историческая первичная Web-сборка проводилась с `CARGO_NET_OFFLINE=false` через согласованный прокси.
 
 -NoServe только собирает файлы. Сценарий компилирует opencode-web, собирает Rune CLI, выполняет rune split, wasm-bindgen, финализацию манифеста, гостевые Mermaid/Spell/Terminal Wasm, ресурсы и HTML.
 

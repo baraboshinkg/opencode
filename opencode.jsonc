@@ -1,0 +1,431 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "ai-server/DeepSeek-V4.1-Flash-1214-Maya-M",
+  "default_agent": "orchestrator",
+  "subagent_depth": 1,
+  "experimental": {
+    "background_subagents": false,
+    "subagent_concurrency": 1
+  },
+  "lsp": {
+    "rust": { "disabled": true },
+    "rust-workspace": {
+      "extensions": [".rs"],
+      "command": ["rustup", "run", "1.99.1-x86_64-pc-windows-msvc", "rust-analyzer"],
+      "initialization": {
+        "linkedProjects": ["packages/desktop/Cargo.toml", "packages/ai-rs/Cargo.toml", "packages/cli-rs/Cargo.toml"]
+      },
+      "env": {
+        "CARGO_HOME": "target/migration-baseline/cargo-home",
+        "CARGO_TARGET_DIR": "../../target/migration-baseline/cargo-target",
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_BUILD_JOBS": "2",
+        "CARGO_INCREMENTAL": "0",
+        "GHOSTTY_VT_LIB": "../../../../target/migration-baseline/ghostty-cache/ghostty-83fb95624b04-x86_64-pc-windows-msvc-releasefast/ghostty-vt-static.lib"
+      }
+    }
+  },
+  "enabled_providers": [
+    "ai-server"
+  ],
+  "provider": {
+    "ai-server": {
+      "whitelist": [
+        "Qwen3.8-Flash-Next-UD-Q5_K_XL-512K-HIGH-Strata",
+        "DeepSeek-V4.1-Flash-1214-Maya-M"
+      ],
+      "models": {
+        "DeepSeek-V4.1-Flash-1214-Maya-M": {
+          "options": {
+            "reasoning_budget_tokens": 16192,
+            "reasoning_budget_message": "{file:./.opencode/prompts/budget-message.txt}"
+          }
+        },
+        "Qwen3.8-Flash-Next-UD-Q5_K_XL-512K-HIGH-Strata": {
+          "options": {
+            "reasoning_budget_tokens": 16192,
+            "reasoning_budget_message": "{file:./.opencode/prompts/budget-message.txt}"
+          }
+        }
+      }
+    }
+  },
+  "mcp": {
+    "docs": {
+      "enabled": true
+    },
+    "codegraphcontext": {
+      "enabled": false
+    },
+    "playwright": {
+      "enabled": false
+    },
+    "ssh": {
+      "enabled": false
+    },
+    "blender": {
+      "enabled": false
+    },
+    "gimp": {
+      "enabled": false
+    },
+    "godot-ai": {
+      "enabled": false
+    },
+    "rea": {
+      "enabled": false
+    },
+    "codebase_memory": {
+      "enabled": true
+    }
+  },
+  "permission": {
+    "*": "deny",
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow",
+      ".git": "deny",
+      ".git/*": "deny",
+      "*/.git": "deny",
+      "*/.git/*": "deny"
+    },
+    "glob": "allow",
+    "grep": "allow",
+    "list": "allow",
+    "skill": "allow",
+    "external_directory": "ask",
+    "todowrite": "allow",
+    "doom_loop": "allow",
+    "task": "deny",
+    "question": "deny",
+    "plan_enter": "deny",
+    "plan_exit": "deny",
+    "acceptance": "deny",
+    "acceptance_recover": "deny",
+    "workspace": "deny",
+    "tester_probe": "deny",
+    "edit": "deny",
+    "bash": {
+      "*": "ask",
+      "Get-Location": "allow",
+      "Get-Location *": "allow",
+      "Get-ChildItem": "allow",
+      "Get-ChildItem *": "allow",
+      "Get-Content": "allow",
+      "Get-Content *": "allow",
+      "Get-Item": "allow",
+      "Get-Item *": "allow",
+      "Get-FileHash": "allow",
+      "Get-FileHash *": "allow",
+      "Get-Acl": "allow",
+      "Get-Acl *": "allow",
+      "Get-Command": "allow",
+      "Get-Command *": "allow",
+      "Get-Date": "allow",
+      "Get-Date *": "allow",
+      "Test-Path": "allow",
+      "Test-Path *": "allow",
+      "Resolve-Path": "allow",
+      "Resolve-Path *": "allow",
+      "Join-Path": "allow",
+      "Join-Path *": "allow",
+      "Split-Path": "allow",
+      "Split-Path *": "allow",
+      "Select-Object": "allow",
+      "Select-Object *": "allow",
+      "Select-String": "allow",
+      "Select-String *": "allow",
+      "Where-Object": "allow",
+      "Where-Object *": "allow",
+      "ForEach-Object": "allow",
+      "ForEach-Object *": "allow",
+      "Sort-Object": "allow",
+      "Sort-Object *": "allow",
+      "Measure-Object": "allow",
+      "Measure-Object *": "allow",
+      "Group-Object": "allow",
+      "Group-Object *": "allow",
+      "Compare-Object": "allow",
+      "Compare-Object *": "allow",
+      "ConvertFrom-Json": "allow",
+      "ConvertFrom-Json *": "allow",
+      "Format-List": "allow",
+      "Format-List *": "allow",
+      "Format-Table": "allow",
+      "Format-Table *": "allow",
+      "Write-Output": "allow",
+      "Write-Output *": "allow",
+      "rg": "allow",
+      "rg *": "allow",
+      "rg.exe": "allow",
+      "rg.exe *": "allow",
+      "git status": "allow",
+      "git status *": "allow",
+      "git --no-optional-locks status": "allow",
+      "git --no-optional-locks status *": "allow",
+      "git diff": "allow",
+      "git diff *": "allow",
+      "git --no-pager diff": "allow",
+      "git --no-pager diff *": "allow",
+      "git log": "allow",
+      "git log *": "allow",
+      "git --no-pager log": "allow",
+      "git --no-pager log *": "allow",
+      "git show": "allow",
+      "git show *": "allow",
+      "git --no-pager show": "allow",
+      "git --no-pager show *": "allow",
+      "git rev-parse": "allow",
+      "git rev-parse *": "allow",
+      "git ls-files": "allow",
+      "git ls-files *": "allow",
+      "git grep": "allow",
+      "git grep *": "allow",
+      "git blame": "allow",
+      "git blame *": "allow",
+      "git check-ignore": "allow",
+      "git check-ignore *": "allow",
+      "git.exe status": "allow",
+      "git.exe status *": "allow",
+      "git.exe diff": "allow",
+      "git.exe diff *": "allow",
+      "git.exe log": "allow",
+      "git.exe log *": "allow",
+      "git.exe show": "allow",
+      "git.exe show *": "allow",
+      "git.exe rev-parse": "allow",
+      "git.exe rev-parse *": "allow",
+      "git.exe ls-files": "allow",
+      "git.exe ls-files *": "allow",
+      "rustc --version": "allow",
+      "rustc --version *": "allow",
+      "cargo --version": "allow",
+      "cargo --version *": "allow",
+      "bun --version": "allow",
+      "bun --version *": "allow",
+      "node --version": "allow",
+      "node --version *": "allow",
+      "python --version": "allow",
+      "python --version *": "allow",
+      "rustup show": "allow",
+      "rustup show *": "allow",
+      "rustup component list": "allow",
+      "rustup component list *": "allow",
+      "rustup target list": "allow",
+      "rustup target list *": "allow"
+    },
+    "docs_list_libraries": "allow",
+    "docs_find_version": "allow",
+    "docs_search_docs": "allow",
+    "codebase_memory_search_graph": "allow",
+    "codebase_memory_query_graph": "allow",
+    "codebase_memory_trace_path": "allow",
+    "codebase_memory_get_code_snippet": "allow",
+    "codebase_memory_get_file_outline": "allow",
+    "codebase_memory_get_graph_schema": "allow",
+    "codebase_memory_compare_graphs": "allow",
+    "codebase_memory_get_architecture": "allow",
+    "codebase_memory_search_code": "allow",
+    "codebase_memory_list_projects": "allow",
+    "codebase_memory_index_status": "allow",
+    "codebase_memory_check_index_coverage": "allow",
+    "codebase_memory_detect_changes": "allow"
+  },
+  "agent": {
+    "build": {
+      "disable": true
+    },
+    "plan": {
+      "disable": true
+    },
+    "general": {
+      "disable": true
+    },
+    "explore": {
+      "disable": true
+    },
+    "translator": {
+      "disable": true
+    },
+    "orchestrator": {
+      "options": {
+        "id_slot": 0
+      },
+      "description": "Оркестратор: передаёт исходные документы штатным субагентам, контролирует цикл и отчитывается по фактам.",
+      "mode": "primary",
+      "prompt": "{file:./.opencode/prompts/orchestrator.md}",
+      "permission": {
+        "task": {
+          "*": "deny",
+          "coder": "allow",
+          "analyst": "allow",
+          "tester": "allow"
+        },
+        "question": "allow",
+        "external_directory": {
+          "*": "ask",
+          "D:/SysAdmin/AgentTools/Projects/opencode-desktop-fix-20261123/*": "allow",
+          "D:/SysAdmin/AgentTools/Projects/opencode-clipboard-fix-20261112/*": "allow",
+          "D:/SysAdmin/AIServer/Monitoring/Projects/telegram-native-timing-20261112/*": "allow",
+          "D:/SysAdmin/AgentTools/Installers/Software/OpenCode/1.19.6-taskfix-subagent-config/Windows-x64/*": "allow"
+        },
+        "skill": {
+          "*": "allow",
+          "customize-opencode": "deny"
+        }
+      }
+    },
+    "coder": {
+      "options": {
+        "id_slot": 1
+      },
+      "description": "Исполнитель: изучает исходники, реализует ТЗ, собирает и проводит первичные проверки, сохраняет отчёт.",
+      "mode": "subagent",
+      "prompt": "{file:./.opencode/prompts/contract.md}\n\n{file:./.opencode/prompts/coder.md}",
+      "permission": {
+        "bash": "allow",
+        "edit": {
+          "*": "allow",
+          ".git": "deny",
+          ".git/*": "deny",
+          "*/.git": "deny",
+          "*/.git/*": "deny",
+          "AGENTS.md": "deny",
+          "opencode.json": "deny",
+          "opencode.jsonc": "deny",
+          ".opencode/prompts/*": "deny",
+          "tasks/task*/task.md": "deny",
+          "../*": "deny",
+          "..": "deny",
+          "?:/*": "deny",
+          "tasks/task*/analyst-*.md": "deny",
+          "tasks/task*/tester-*.md": "deny"
+        },
+        "lsp": "allow",
+        "external_directory": {
+          "*": "ask",
+          "D:/SysAdmin/AgentTools/Projects/opencode-desktop-fix-20261123/*": "allow",
+          "D:/SysAdmin/AgentTools/Projects/opencode-clipboard-fix-20261112/*": "allow",
+          "D:/SysAdmin/AIServer/Monitoring/Projects/telegram-native-timing-20261112/*": "allow",
+          "D:/SysAdmin/AgentTools/Installers/Software/OpenCode/1.19.6-taskfix-subagent-config/Windows-x64/*": "allow"
+        },
+        "skill": {
+          "*": "allow",
+          "customize-opencode": "deny"
+        }
+      },
+      "hidden": true
+    },
+    "analyst": {
+      "options": {
+        "id_slot": 1
+      },
+      "description": "Независимый аналитик: проверяет исходники и отчёт исполнителя по ТЗ, записывает заключение.",
+      "mode": "subagent",
+      "prompt": "{file:./.opencode/prompts/contract.md}\n\n{file:./.opencode/prompts/analyst.md}",
+      "permission": {
+        "edit": {
+          "*": "deny",
+          "tasks/task*/analyst-*.md": "allow",
+          "../*": "deny",
+          "?:/*": "deny"
+        },
+        "lsp": "allow",
+        "external_directory": {
+          "*": "ask",
+          "D:/SysAdmin/AgentTools/Projects/opencode-desktop-fix-20261123/*": "allow",
+          "D:/SysAdmin/AgentTools/Projects/opencode-clipboard-fix-20261112/*": "allow",
+          "D:/SysAdmin/AIServer/Monitoring/Projects/telegram-native-timing-20261112/*": "allow",
+          "D:/SysAdmin/AgentTools/Installers/Software/OpenCode/1.19.6-taskfix-subagent-config/Windows-x64/*": "allow"
+        },
+        "skill": {
+          "*": "allow",
+          "customize-opencode": "deny"
+        }
+      },
+      "hidden": true
+    },
+    "tester": {
+      "options": {
+        "id_slot": 1
+      },
+      "description": "Независимый тестер: разрабатывает методику и тесты, выполняет проверку и записывает заключение.",
+      "mode": "subagent",
+      "prompt": "{file:./.opencode/prompts/contract.md}\n\n{file:./.opencode/prompts/tester.md}",
+      "permission": {
+        "bash": "allow",
+        "edit": {
+          "*": "deny",
+          "tasks/task*/*": "allow",
+          "packages/*/test/*": "allow",
+          "packages/*/tests/*": "allow",
+          "packages/*/parity/*": "allow",
+          "*.test.ts": "allow",
+          "*.test.tsx": "allow",
+          "*.spec.ts": "allow",
+          "*.spec.tsx": "allow",
+          "*.test.mjs": "allow",
+          "*.spec.mjs": "allow",
+          "packages/desktop/*": "deny",
+          ".git": "deny",
+          ".git/*": "deny",
+          "*/.git": "deny",
+          "*/.git/*": "deny",
+          "AGENTS.md": "deny",
+          "opencode.json": "deny",
+          "opencode.jsonc": "deny",
+          ".opencode/prompts/*": "deny",
+          "tasks/task*/task.md": "deny",
+          "../*": "deny",
+          "..": "deny",
+          "?:/*": "deny",
+          "tasks/task*/executor-*.md": "deny",
+          "tasks/task*/analyst-*.md": "deny",
+          "tasks/task*/done.md": "deny"
+        },
+        "lsp": "allow",
+        "external_directory": {
+          "*": "ask",
+          "D:/SysAdmin/AgentTools/Projects/opencode-desktop-fix-20261123/*": "allow",
+          "D:/SysAdmin/AgentTools/Projects/opencode-clipboard-fix-20261112/*": "allow",
+          "D:/SysAdmin/AIServer/Monitoring/Projects/telegram-native-timing-20261112/*": "allow",
+          "D:/SysAdmin/AgentTools/Installers/Software/OpenCode/1.19.6-taskfix-subagent-config/Windows-x64/*": "allow"
+        },
+        "skill": {
+          "*": "allow",
+          "customize-opencode": "deny"
+        }
+      },
+      "hidden": true
+    },
+    "title": {
+      "prompt": "{file:./.opencode/prompts/title.md}",
+      "options": {
+        "id_slot": 1,
+        "reasoningEffort": "none"
+      },
+      "permission": {
+        "*": "deny"
+      }
+    },
+    "summary": {
+      "options": {
+        "id_slot": 1
+      },
+      "permission": {
+        "*": "deny"
+      }
+    },
+    "compaction": {
+      "options": {
+        "id_slot": 1
+      },
+      "prompt": "{file:./.opencode/prompts/compaction.md}",
+      "permission": {
+        "*": "deny"
+      }
+    }
+  }
+}
