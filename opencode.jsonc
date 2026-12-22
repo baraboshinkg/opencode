@@ -261,7 +261,8 @@
           "*": "deny",
           "coder": "allow",
           "analyst": "allow",
-          "tester": "allow"
+          "tester": "allow",
+          "documenter": "allow"
         },
         "question": "allow",
         "external_directory": {
@@ -301,7 +302,8 @@
           "..": "deny",
           "?:/*": "deny",
           "tasks/task*/analyst-*.md": "deny",
-          "tasks/task*/tester-*.md": "deny"
+          "tasks/task*/tester-*.md": "deny",
+          "tasks/task*/done.md": "deny"
         },
         "lsp": "allow",
         "external_directory": {
@@ -397,6 +399,55 @@
           "*": "allow",
           "customize-opencode": "deny"
         }
+      },
+      "hidden": true
+    },
+    "documenter": {
+      "options": {
+        "id_slot": 1
+      },
+      "description": "Документатор: оформляет итоговые Markdown-документы после PASS исполнителя, аналитика и тестера.",
+      "mode": "subagent",
+      "prompt": "{file:./.opencode/prompts/documenter.md}",
+      "permission": {
+        "*": "deny",
+        "read": {
+          "*": "allow",
+          "*.env": "deny",
+          "*.env.*": "deny",
+          "*.env.example": "allow",
+          ".git": "deny",
+          ".git/*": "deny",
+          "*/.git": "deny",
+          "*/.git/*": "deny"
+        },
+        "glob": "allow",
+        "grep": "allow",
+        "list": "allow",
+        "edit": {
+          "*": "deny",
+          "*.md": "allow",
+          "AGENTS.md": "deny",
+          "*/AGENTS.md": "deny",
+          "AGENTS.override.md": "deny",
+          "*/AGENTS.override.md": "deny",
+          ".opencode/*": "deny",
+          "*/.opencode/*": "deny",
+          ".git/*": "deny",
+          "*/.git/*": "deny",
+          "tasks/task*/task.md": "deny",
+          "tasks/task*/executor-*.md": "deny",
+          "tasks/task*/analyst-*.md": "deny",
+          "tasks/task*/tester-*.md": "deny",
+          "../*": "deny",
+          "..": "deny",
+          "?:/*": "deny"
+        },
+        "bash": "deny",
+        "external_directory": "deny",
+        "skill": "deny",
+        "task": "deny",
+        "lsp": "deny"
       },
       "hidden": true
     },
