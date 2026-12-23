@@ -2,15 +2,19 @@ export * as SessionRunnerLLM from "./llm.js"
 
 import { Message } from "@opencode/ai/effect"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
-import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
+import { Cause, Effect, Exit, FiberMap, Layer, Option } from "effect"
 import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
 import { ServerHandoff } from "../../codemode/handoff-signal.js"
+import { Config } from "../../config.js"
 import { Environment } from "../../environment/index.js"
 import { Flag } from "../../flag.js"
+import { Location } from "../../location.js"
 import { LocationLifecycle } from "../../location-lifecycle.js"
 import { Environments } from "../../environments.js"
+import { FSUtil } from "@opencode/util/fs-util"
+import { PluginAdmission } from "../../plugin/admission.js"
 import { SessionCwd } from "../cwd.js"
 import { InstructionState } from "../instruction-state.js"
 import { SessionCompaction } from "../compaction.js"
@@ -58,6 +62,9 @@ const layer = Layer.effect(
   Effect.gen(function* () {
     const bus = yield* Bus.Service
     const flags = yield* Flag.Service
+    const config = Option.getOrUndefined(yield* Effect.serviceOption(Config.Service))
+    const location = Option.getOrUndefined(yield* Effect.serviceOption(Location.Service))
+    const fs = Option.getOrUndefined(yield* Effect.serviceOption(FSUtil.Service))
     const lifecycle = yield* LocationLifecycle.Service
     const store = yield* SessionStore.Service
     const context = yield* SessionContext.Service
@@ -103,6 +110,7 @@ const layer = Layer.effect(
         if (pending._tag === "Empty" || pending._tag === "Parked") return DrainResult.Complete()
       }
       yield* plugins.awaitActivation
+      if (config && location && fs) yield* PluginAdmission.check({ config, location, plugins, fs })
       yield* settleStaleCompactions(sessionID)
       yield* settleStaleToolCalls(sessionID)
 
@@ -595,6 +603,9 @@ export const node = makeLocationNode({
   layer,
   deps: [
     Bus.node,
+    Config.node,
+    Location.node,
+    FSUtil.node,
     Environment.node,
     Flag.node,
     LocationLifecycle.node,

@@ -2,6 +2,7 @@ import { FileSystem } from "@opencode/core/filesystem"
 import { Instance } from "@opencode/core/instance/service"
 import { Session } from "@opencode/core/session"
 import { SessionAsset } from "@opencode/core/session/asset"
+import { PluginAdmission } from "@opencode/core/plugin/admission"
 import { Flag } from "@opencode/core/flag"
 import { Location } from "@opencode/core/location"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
@@ -43,6 +44,8 @@ const promptErrors = {
   "Session.SkillNotFoundError": (error: Session.SkillNotFoundError) =>
     new InvalidRequestError({ message: `Skill not found: ${error.skill}`, field: "skills" }),
   "Skill.LoadError": skillLoadFailed,
+  "PluginAdmission.Rejected": (error: PluginAdmission.Rejected) =>
+    new InvalidRequestError({ message: error.message, kind: "unsafe_project_plugin", field: "plugins" }),
 }
 
 function missingForm(id: Form.ID) {

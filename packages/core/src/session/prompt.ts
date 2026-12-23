@@ -12,6 +12,7 @@ import { fileURLToPath } from "url"
 import { Database } from "../database/database.js"
 import { Image } from "../image.js"
 import { Mime } from "../mime.js"
+import { PluginAdmission } from "../plugin/admission.js"
 import { Plugin } from "../plugin/service.js"
 import { PluginHooks } from "../plugin/hooks.js"
 import { Skill } from "../skill.js"
@@ -37,6 +38,7 @@ export const prepare = Effect.fn("SessionPrompt.prepare")(function* (request: {
   input: Input
 }) {
   yield* Plugin.awaitActivation
+  yield* PluginAdmission.assert()
   const hooks = yield* PluginHooks.Service
   const event = yield* hooks.trigger("session", "prompt", {
     sessionID: request.session.id,

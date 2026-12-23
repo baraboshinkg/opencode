@@ -2,6 +2,7 @@ export * as ConfigPluginSource from "./source.js"
 
 import { Directory, Document, type Entry } from "@opencode/schema/config"
 import { ConfigPlugin } from "@opencode/schema/config/plugin"
+import { Project } from "@opencode/schema/project"
 import { FSUtil } from "@opencode/util/fs-util"
 import { containsDirectory, sameDirectory } from "@opencode/util/path"
 import { Host } from "@opencode/plugin/host"
@@ -21,6 +22,8 @@ export type Operation =
       readonly target: string
       readonly options: Record<string, unknown>
       readonly mtime?: number
+      /** The project config document that explicitly requires this plugin. */
+      readonly projectConfig?: string
     }
   | {
       readonly type: "remove"
@@ -124,6 +127,17 @@ function parse(input: ConfigPlugin.Plugin): Operation {
   return { type: "remove", target: input.slice(1) }
 }
 
+export function isProjectDocument(
+  location: Location.Interface,
+  entry: Document,
+): entry is Document & { readonly path: NonNullable<Document["path"]> } {
+  if (!entry.path || location.project.id === Project.ID.global) return false
+  return (
+    containsDirectory(location.project.directory, entry.path) ||
+    containsDirectory(location.project.canonical, entry.path)
+  )
+}
+
 const scan = Effect.fn("ConfigPluginSource.scan")(function* (
   fs: FSUtil.Interface,
   location: Location.Interface,
@@ -149,7 +163,7 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
           : operation.target.startsWith("./") || operation.target.startsWith("../")
             ? path.resolve(directory, operation.target)
             : operation.target
-        return { ...operation, target }
+        return { ...operation, target, ...(isProjectDocument(location, entry) ? { projectConfig: entry.path } : {}) }
       }),
     )
   const resolved = yield* Effect.forEach(configured, (operation) =>

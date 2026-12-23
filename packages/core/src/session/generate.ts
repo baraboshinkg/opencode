@@ -7,6 +7,7 @@ import { Agent } from "../agent.js"
 import { Bus } from "../bus.js"
 import { Database } from "../database/database.js"
 import { Instance } from "../instance/service.js"
+import { PluginAdmission } from "../plugin/admission.js"
 import { Plugin } from "../plugin/service.js"
 import type { Instructions } from "../instructions/index.js"
 import { SessionContext } from "./context.js"
@@ -32,6 +33,7 @@ export type Error =
   | Skill.LoadError
   | AgentNotFoundError
   | Instructions.InitializationBlocked
+  | PluginAdmission.Rejected
   | SessionRunnerModel.Error
   | AIError
   | FileSystem.DirectoryNotFoundError
@@ -88,6 +90,7 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
 
   return yield* Effect.gen(function* () {
     yield* Plugin.awaitActivation
+    yield* PluginAdmission.assert()
     const context = yield* SessionContext.Service
     const message = yield* userMessage(input)
     // Without history, skip context.select() (MCP flush, tool snapshot, and instruction loading) so parallel llm() calls

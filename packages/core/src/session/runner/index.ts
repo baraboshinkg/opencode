@@ -8,6 +8,7 @@ import type { Promotable, Reach } from "../inbox.js"
 import type { AgentNotFoundError, MessageDecodeError, StepFailedError } from "../error.js"
 import { SessionRunnerModel } from "./model.js"
 import type { Instructions } from "../../instructions/index.js"
+import type { PluginAdmission } from "../../plugin/admission.js"
 
 export type RunError =
   | AIError
@@ -16,6 +17,7 @@ export type RunError =
   | AgentNotFoundError
   | StepFailedError
   | Instructions.InitializationBlocked
+  | PluginAdmission.Rejected
   | FileSystem.DirectoryNotFoundError
 
 /**

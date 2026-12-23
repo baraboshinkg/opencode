@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from "url"
 import type { ConfigPluginSource } from "../config/plugin/source.js"
 import type { Generation } from "../plugin.js"
 import { PluginPromise } from "./promise.js"
+import { PluginLegacy } from "./legacy.js"
 import { Config } from "../config.js"
 import { ManagedPolicy } from "../managed-policy.js"
 import { Wildcard } from "../util/wildcard.js"
@@ -53,18 +54,18 @@ export const make = Effect.fn("PluginModule.make")(function* () {
         const target = path.isAbsolute(operation.target)
           ? operation.target
           : yield* Effect.promise(() => Npm.installs(operation.target))
-        // A spec npm can't parse names nothing a rule could match, so any plugin.use deny blocks it.
-        const denied =
-          target === undefined
-            ? policies.some((policy) => policy.action === "plugin.use" && policy.effect === "deny")
-            : policies.findLast((policy) => policy.action === "plugin.use" && matches(policy, target, operation.target))
-                ?.effect === "deny"
-        if (denied) return { blocked: true as const }
+        if (deniedByPolicy(policies, target, operation.target)) return { blocked: true as const }
         return yield* load(operation, sources, watch, options)
       }),
     changes: () => Stream.fromPubSub(changes),
   }
 })
+
+// A spec npm can't parse names nothing a rule could match, so any plugin.use deny blocks it.
+export function deniedByPolicy(policies: readonly ConfigPolicy.Info[], target: string | undefined, spec: string) {
+  if (target === undefined) return policies.some((policy) => policy.action === "plugin.use" && policy.effect === "deny")
+  return policies.findLast((policy) => policy.action === "plugin.use" && matches(policy, target, spec))?.effect === "deny"
+}
 
 // A deny also matches the spec as written. A Git or URL source, which npm records with a scheme unlike a package name
 // or path, is only allowed by its exact source or a bare `*`, since a wildcard over a URL is not a safe boundary.
@@ -144,6 +145,20 @@ const load = Effect.fn("PluginModule.load")(function* (
   const found = entrypoint || guiUrl || entrypoints.guiError
   if (!local && options?.install === false && !found) return { pending: true as const }
   if (!found) return yield* new LoadError({ message: `Plugin entrypoint not found: ${operation.target}` })
+  const legacy = entrypoint ? yield* Effect.promise(() => legacyEntrypoint(entrypoint)) : undefined
+  if (legacy) {
+    if (operation.projectConfig) {
+      return yield* new LoadError({
+        message: `Required project plugin ${operation.target} uses an incompatible legacy V1 entrypoint and was not imported: ${legacy}`,
+      })
+    }
+    yield* Effect.logWarning("skipping incompatible legacy V1 plugin entrypoint without importing", {
+      target: operation.target,
+      entrypoint,
+      reason: legacy,
+    })
+    return { blocked: true as const }
+  }
   yield* Effect.log({ msg: "loading plugin", id: operation.target, entrypoint: found })
   // A package with only a GUI part (and maybe a TUI part) has nothing to run here: its id is its package name, and its
   // other parts load from this listing.
@@ -249,6 +264,11 @@ const loadGui = Effect.fn("PluginModule.loadGui")(function* (
     options: guiOptions,
   } satisfies GuiBundle
 })
+
+async function legacyEntrypoint(entrypoint: string) {
+  const bytes = await readFile(fileURLToPath(entrypoint)).catch(() => undefined)
+  return bytes === undefined ? undefined : PluginLegacy.legacyV1Entrypoint(bytes.toString("utf8"))
+}
 
 const loadServer = Effect.fn("PluginModule.loadServer")(function* (
   entrypoint: string,

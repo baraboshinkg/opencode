@@ -1,0 +1,3 @@
+# Migration builds use the prepared local Cargo cache.
+[net]
+offline = true
