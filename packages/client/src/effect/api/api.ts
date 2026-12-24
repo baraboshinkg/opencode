@@ -199,6 +199,7 @@ export type SessionUpdateInput = {
   readonly sessionID: Session.ID
   readonly title?: string | undefined
   readonly metadata?: Session.Metadata | undefined
+  readonly backgroundSubagents?: boolean | undefined
   readonly permissions?: Permission.Ruleset | undefined
   readonly archived?: boolean | undefined
 }
@@ -2567,6 +2568,17 @@ export type ExperimentalPersistentPtyConnectTokenOperation<E = never> = (
   input: ExperimentalPersistentPtyConnectTokenInput,
 ) => Effect.Effect<ExperimentalPersistentPtyConnectTokenOutput, E>
 
+export type ExperimentalCapabilitiesGetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalCapabilitiesGetOutput = {
+  readonly location: Location.PublicRef
+  readonly data: { readonly backgroundSubagents: boolean; readonly sessionBackgroundSubagents?: boolean | undefined }
+}
+export type ExperimentalCapabilitiesGetOperation<E = never> = (
+  input?: ExperimentalCapabilitiesGetInput,
+) => Effect.Effect<ExperimentalCapabilitiesGetOutput, E>
+
 export type ExperimentalBlobListInput = {
   readonly sessionID?: Session.ID | undefined
   readonly mime?: string | undefined
@@ -3041,6 +3053,7 @@ export interface ExperimentalApi<E = never> {
     readonly remove: ExperimentalPersistentPtyRemoveOperation<E>
     readonly connectToken: ExperimentalPersistentPtyConnectTokenOperation<E>
   }
+  readonly capabilities: { readonly get: ExperimentalCapabilitiesGetOperation<E> }
   readonly blob: {
     readonly list: ExperimentalBlobListOperation<E>
     readonly create: ExperimentalBlobCreateOperation<E>

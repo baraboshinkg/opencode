@@ -1358,6 +1358,7 @@ describe("SessionRunnerLLM", () => {
     const childID = Session.ID.make("ses_runner_child")
     yield* insertSession(childID, sessionID)
     yield* insertSession(otherSessionID)
+    yield* s.session.setBackgroundSubagents({ sessionID, enabled: true })
     const background = (recovery: Job.Recovery, id: string) =>
       jobs.start({ id, type: recovery.kind, recovery, run: Effect.never }).pipe(Effect.andThen(jobs.background(id)))
     yield* background({ kind: "shell", sessionID, shellID: "shell-own", command: "bun dev" }, "shell-own")

@@ -438,6 +438,11 @@ export type SpaceRevision = number
 
 export type PersistentPtyHandoff = { directory: string; instanceID: string; ticket: string; expiresAt: number }
 
+export type ExperimentalCapabilities = {
+  backgroundSubagents: boolean
+  sessionBackgroundSubagents?: boolean | undefined
+}
+
 export type BlobListCursor = string
 
 export type AutomationID = string
@@ -3207,6 +3212,7 @@ export type ConfigEntry =
             | boolean
             | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string } }
           subagent_depth?: number
+          background_subagents?: boolean
           location_idle_timeout?: string | false
           machine_relays?: Array<string> | false
           policies?: Array<{
@@ -4138,6 +4144,7 @@ export type SessionUpdateInput = {
   readonly sessionID: string
   readonly title?: string | undefined
   readonly metadata?: { readonly [x: string]: JsonValue } | undefined
+  readonly backgroundSubagents?: boolean | undefined
   readonly permissions?:
     | ReadonlyArray<{ readonly action: string; readonly resource: string; readonly effect: "allow" | "deny" | "ask" }>
     | undefined
@@ -5440,6 +5447,12 @@ export type ExperimentalPersistentPtyConnectTokenInput = {
 }
 
 export type ExperimentalPersistentPtyConnectTokenOutput = { data: PtyTicketConnectToken }["data"]
+
+export type ExperimentalCapabilitiesGetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalCapabilitiesGetOutput = { location: LocationPublicRef; data: ExperimentalCapabilities }
 
 export type ExperimentalMediaGetInput = { readonly hash: string }
 

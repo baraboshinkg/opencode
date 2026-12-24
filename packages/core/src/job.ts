@@ -19,8 +19,13 @@ import {
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Event } from "@opencode/schema/job"
 import type { Info as JobInfo, Progress as JobProgress } from "@opencode/schema/job"
+import { BackgroundSubagents } from "./background-subagents.js"
 import { Bus } from "./bus.js"
+import { Config } from "./config.js"
 import { Database } from "./database/database.js"
+import { Location } from "./location.js"
+import { LocationServiceMap } from "./location-service-map.js"
+import { AbsolutePath } from "./schema.js"
 import { JobList } from "./job/list.js"
 import { type Recovery, RecoverySchema } from "./job/recovery.js"
 import { JobTable } from "./job/sql.js"
@@ -345,6 +350,7 @@ export const make = Effect.gen(function* () {
     scope: yield* Scope.Scope,
   }
   const bus = Option.getOrUndefined(yield* Effect.serviceOption(Bus.Service))
+  const locations = Option.getOrUndefined(yield* Effect.serviceOption(LocationServiceMap.Service))
   const settledListeners = new Set<(info: Info) => Effect.Effect<void>>()
 
   // Clients follow listed jobs through this instead of polling the list.
@@ -640,6 +646,48 @@ export const make = Effect.gen(function* () {
     )
   })
 
+  // Promoting a foreground subagent checks the current session policy and the parent/child relation
+  // before any background marker is persisted. Other job kinds keep their existing promotion behavior.
+  const canPromoteSubagent = Effect.fnUntraced(function* (job: Active) {
+    if (job.info.type !== "subagent" && job.recovery?.kind !== "subagent") return true
+    const recovery = job.recovery
+    if (job.info.type !== "subagent" || recovery?.kind !== "subagent") return false
+    const child = yield* db
+      .select({ id: SessionTable.id, parent_id: SessionTable.parent_id })
+      .from(SessionTable)
+      .where(eq(SessionTable.id, recovery.childSessionID))
+      .get()
+      .pipe(Effect.orDie)
+    const parent = yield* db
+      .select({
+        id: SessionTable.id,
+        metadata: SessionTable.metadata,
+        directory: SessionTable.directory,
+        workspace_id: SessionTable.workspace_id,
+      })
+      .from(SessionTable)
+      .where(eq(SessionTable.id, recovery.parentSessionID))
+      .get()
+      .pipe(Effect.orDie)
+    if (!child || !parent || child.parent_id !== parent.id) return false
+    const metadata = parent.metadata ?? undefined
+    if (BackgroundSubagents.sessionOverride(metadata) !== undefined)
+      return BackgroundSubagents.resolve({ metadata }).enabled
+    if (!locations) return BackgroundSubagents.resolve({ metadata, entries: [] }).enabled
+    return yield* Effect.scoped(
+      Effect.gen(function* () {
+        const context = yield* locations.contextEffect(
+          Location.Ref.make({
+            directory: AbsolutePath.make(parent.directory),
+            ...(parent.workspace_id === null ? {} : { workspaceID: parent.workspace_id }),
+          }),
+        )
+        const entries = yield* Config.Service.use((config) => config.entries()).pipe(Effect.provide(context))
+        return BackgroundSubagents.resolve({ metadata, entries }).enabled
+      }),
+    ).pipe(Effect.catch(() => Effect.succeed(false)))
+  })
+
   const markBackground = Effect.fnUntraced(function* (job: Active) {
     const next = {
       ...job,
@@ -663,6 +711,7 @@ export const make = Effect.gen(function* () {
         // Recoverable work may finish before the caller backgrounds it.
         if (!job || (job.info.status !== "running" && !job.recovery)) return [{}, jobs]
         if (job.isBackgrounded) return [{ info: snapshot(job) }, jobs]
+        if (!(yield* canPromoteSubagent(job))) return [{}, jobs]
         const next = yield* markBackground(job)
         moved = listed(next.info, next.recovery)
         return [{ info: snapshot(next), backgrounded: job.backgrounded }, new Map(jobs).set(id, next)]
@@ -687,6 +736,7 @@ export const make = Effect.gen(function* () {
           if (job.isBackgrounded) continue
           if (input.type !== undefined && job.info.type !== input.type) continue
           if (!job.blockingSessions.has(input.sessionID)) continue
+          if (!(yield* canPromoteSubagent(job))) continue
           const updated = yield* markBackground(job)
           results.push({ info: snapshot(updated), backgrounded: job.backgrounded })
           moved.push(listed(updated.info, updated.recovery))
@@ -1140,4 +1190,4 @@ export const make = Effect.gen(function* () {
 
 const layer = Layer.effect(Service, make)
 
-export const node = makeGlobalNode({ service: Service, layer, deps: [Database.node, Bus.node] })
+export const node = makeGlobalNode({ service: Service, layer, deps: [Database.node, Bus.node, LocationServiceMap.node] })

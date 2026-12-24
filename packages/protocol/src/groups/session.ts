@@ -350,6 +350,10 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
         payload: Schema.Struct({
           title: Schema.String.pipe(Schema.optional),
           metadata: Session.Metadata.pipe(Schema.optional),
+          backgroundSubagents: Schema.Boolean.pipe(Schema.optional).annotate({
+            description:
+              "Sets this session's background subagents override. When metadata is also sent it is the base that the override is applied to; otherwise the session's current metadata is preserved.",
+          }),
           permissions: Permission.Ruleset.pipe(Schema.optional),
           archived: Schema.Boolean.pipe(Schema.optional).annotate({
             description:

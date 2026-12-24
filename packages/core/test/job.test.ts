@@ -23,10 +23,57 @@ import { Global } from "@opencode/util/global"
 import { eq, like } from "drizzle-orm"
 import { Cause, DateTime, Deferred, Effect, Exit, Fiber, Schema, Scope, Stream } from "effect"
 import { SessionMessage } from "@opencode/core/session/message"
+import { SessionTable } from "@opencode/core/session/sql"
 import { SessionSchema } from "@opencode/core/session/schema"
+import { Project } from "@opencode/core/project"
+import { ProjectTable } from "@opencode/core/project/sql"
+import { AbsolutePath } from "@opencode/core/schema"
 import { testEffect } from "./lib/effect"
 
 const it = testEffect(AppNodeBuilder.build(LayerNode.group([Job.node, Bus.node, Database.node, Global.node])))
+
+const seedPromotionSessions = (
+  parentID: SessionSchema.ID,
+  childID: SessionSchema.ID,
+  metadata: SessionSchema.Metadata = { backgroundSubagents: true },
+) =>
+  Effect.gen(function* () {
+    const db = (yield* Database.Service).db
+    yield* db
+      .insert(ProjectTable)
+      .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
+      .onConflictDoNothing()
+      .run()
+      .pipe(Effect.orDie)
+    yield* db
+      .insert(SessionTable)
+      .values({
+        id: parentID,
+        project_id: Project.ID.global,
+        slug: parentID,
+        directory: "/project",
+        title: "parent",
+        version: "test",
+        metadata,
+      })
+      .onConflictDoNothing()
+      .run()
+      .pipe(Effect.orDie)
+    yield* db
+      .insert(SessionTable)
+      .values({
+        id: childID,
+        project_id: Project.ID.global,
+        parent_id: parentID,
+        slug: childID,
+        directory: "/project",
+        title: "child",
+        version: "test",
+      })
+      .onConflictDoNothing()
+      .run()
+      .pipe(Effect.orDie)
+  })
 const testFlags = {
   current: () => Flag.resolve({ entries: [], channel: "latest", overrides: "full_codemode,codemode_wait" }),
   enabled: () => Effect.succeed(true),
@@ -346,6 +393,7 @@ describe("Job", () => {
         agent: "explore",
         description: "Explore background recovery",
       }
+      yield* seedPromotionSessions(recovery.parentSessionID, recovery.childSessionID)
       const job = yield* jobs.start({
         id: recovery.childSessionID,
         type: "subagent",
@@ -453,18 +501,20 @@ describe("Job", () => {
     Effect.gen(function* () {
       const jobs = yield* Job.Service
       const interrupted = yield* Deferred.make<void>()
+      const recovery = {
+        kind: "subagent" as const,
+        parentSessionID: SessionSchema.ID.make("ses_interrupted_parent"),
+        childSessionID: SessionSchema.ID.make("ses_interrupted_child"),
+        agent: "explore",
+        description: "Continue after shutdown",
+      }
       const job = yield* jobs.start({
-        id: "ses_interrupted_child",
+        id: recovery.childSessionID,
         type: "subagent",
-        recovery: {
-          kind: "subagent",
-          parentSessionID: SessionSchema.ID.make("ses_interrupted_parent"),
-          childSessionID: SessionSchema.ID.make("ses_interrupted_child"),
-          agent: "explore",
-          description: "Continue after shutdown",
-        },
+        recovery,
         run: Deferred.await(interrupted).pipe(Effect.andThen(Effect.interrupt)),
       })
+      yield* seedPromotionSessions(recovery.parentSessionID, recovery.childSessionID)
       yield* jobs.background(job.id)
       yield* Deferred.succeed(interrupted, undefined)
       yield* jobs.wait({ id: job.id })
@@ -1276,3 +1326,116 @@ describe("Job shell persistent marker", () => {
       }),
   )
 })
+
+it.live("blocks subagent promotion while disabled without persisting a marker", () =>
+  Effect.gen(function* () {
+    const jobs = yield* Job.Service
+    const parentSessionID = SessionSchema.ID.make("ses_disabled_parent")
+    const childSessionID = SessionSchema.ID.make("ses_disabled_child")
+    const latch = yield* Deferred.make<void>()
+    const recovery = {
+      kind: "subagent" as const,
+      parentSessionID,
+      childSessionID,
+      agent: "explore",
+      description: "Disabled promotion",
+    }
+    yield* seedPromotionSessions(parentSessionID, childSessionID, { backgroundSubagents: false })
+    const job = yield* jobs.start({
+      id: childSessionID,
+      type: "subagent",
+      recovery,
+      run: Deferred.await(latch).pipe(Effect.as("done")),
+    })
+
+    expect(yield* jobs.background(job.id)).toBeUndefined()
+    expect(yield* jobs.pendingBackground).toEqual([])
+
+    const waiting = yield* jobs
+      .block({ id: job.id, sessionID: parentSessionID })
+      .pipe(Effect.forkIn(yield* Scope.Scope, { startImmediately: true }))
+    yield* jobs.backgroundAll({ sessionID: parentSessionID })
+    expect(yield* jobs.pendingBackground).toEqual([])
+
+    yield* Deferred.succeed(latch, undefined)
+    expect(yield* Fiber.join(waiting)).toMatchObject({ type: "finished", info: { status: "completed", output: "done" } })
+  }),
+)
+
+it.live("denies subagent promotion when the child is not owned by the parent session", () =>
+  Effect.gen(function* () {
+    const jobs = yield* Job.Service
+    const db = (yield* Database.Service).db
+    const parentSessionID = SessionSchema.ID.make("ses_mismatch_parent")
+    const childSessionID = SessionSchema.ID.make("ses_mismatch_child")
+    const latch = yield* Deferred.make<void>()
+    const recovery = {
+      kind: "subagent" as const,
+      parentSessionID,
+      childSessionID,
+      agent: "explore",
+      description: "Mismatched relation",
+    }
+    yield* seedPromotionSessions(parentSessionID, childSessionID, { backgroundSubagents: true })
+    yield* db
+      .update(SessionTable)
+      .set({ parent_id: null })
+      .where(eq(SessionTable.id, childSessionID))
+      .run()
+      .pipe(Effect.orDie)
+
+    const job = yield* jobs.start({
+      id: childSessionID,
+      type: "subagent",
+      recovery,
+      run: Deferred.await(latch).pipe(Effect.as("done")),
+    })
+    expect(yield* jobs.background(job.id)).toBeUndefined()
+    expect(yield* jobs.pendingBackground).toEqual([])
+    yield* Deferred.succeed(latch, undefined)
+    yield* jobs.wait({ id: job.id })
+  }),
+)
+
+it.live("lets an already backgrounded subagent job finish after policy is disabled", () =>
+  Effect.gen(function* () {
+    const jobs = yield* Job.Service
+    const db = (yield* Database.Service).db
+    const parentSessionID = SessionSchema.ID.make("ses_existing_parent")
+    const childSessionID = SessionSchema.ID.make("ses_existing_child")
+    const latch = yield* Deferred.make<void>()
+    const recovery = {
+      kind: "subagent" as const,
+      parentSessionID,
+      childSessionID,
+      agent: "explore",
+      description: "Existing background work",
+    }
+    yield* seedPromotionSessions(parentSessionID, childSessionID, { backgroundSubagents: true })
+    const job = yield* jobs.start({
+      id: childSessionID,
+      type: "subagent",
+      recovery,
+      background: true,
+      run: Deferred.await(latch).pipe(Effect.as("done")),
+    })
+    if (!job.notificationID) return yield* Effect.die("background marker missing")
+
+    yield* db
+      .update(SessionTable)
+      .set({ metadata: { backgroundSubagents: false } })
+      .where(eq(SessionTable.id, parentSessionID))
+      .run()
+      .pipe(Effect.orDie)
+    expect(yield* jobs.pendingBackground).toMatchObject([
+      { id: childSessionID, notificationID: job.notificationID, status: "running" },
+    ])
+
+    yield* Deferred.succeed(latch, undefined)
+    yield* jobs.wait({ id: childSessionID })
+    expect(yield* jobs.pendingBackground).toMatchObject([
+      { id: childSessionID, notificationID: job.notificationID, status: "completed", output: "done" },
+    ])
+    yield* jobs.completeBackground(job.notificationID)
+  }),
+)

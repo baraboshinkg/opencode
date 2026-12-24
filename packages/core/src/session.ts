@@ -216,6 +216,12 @@ export interface Interface {
     sessionID: SessionSchema.ID
     metadata: SessionSchema.Metadata
   }) => Effect.Effect<void, NotFoundError>
+  /** Sets this session's `backgroundSubagents` override while preserving the rest of its metadata. */
+  readonly setBackgroundSubagents: (input: {
+    sessionID: SessionSchema.ID
+    enabled: boolean
+    metadata?: SessionSchema.Metadata
+  }) => Effect.Effect<void, NotFoundError>
   readonly setPermissions: (input: {
     sessionID: SessionSchema.ID
     permissions: Permission.Ruleset
@@ -556,6 +562,11 @@ const layer = Layer.effect(
       archive: sessions.operations.archive,
       unarchive: sessions.operations.unarchive,
       setMetadata: (input) => sessions.operations.setMetadata(input.sessionID, input),
+      setBackgroundSubagents: (input) =>
+        sessions.operations.setBackgroundSubagents(input.sessionID, {
+          enabled: input.enabled,
+          metadata: input.metadata,
+        }),
       setPermissions: (input) => sessions.operations.setPermissions(input.sessionID, input),
       cwd: Effect.fn("Session.cwd")(function* (sessionID) {
         yield* result.get(sessionID)

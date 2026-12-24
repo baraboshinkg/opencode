@@ -1,12 +1,16 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "bun:test"
+import { OpenCode } from "@opencode/client"
+import { Job } from "@opencode/core/job"
+import { Session } from "@opencode/core/session"
 import { Config } from "@opencode/schema/config"
-import { Effect, Schema } from "effect"
+import { AbsolutePath } from "@opencode/schema/schema"
+import { Context, Deferred, Effect, Schema } from "effect"
+import { ServerFetch } from "../src/fetch"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { startServer } from "./fixture/server"
-import { AbsolutePath } from "@opencode/schema/schema"
 
 it.live("returns ordered config entries for the requested directory", () =>
   Effect.gen(function* () {
@@ -96,6 +100,155 @@ it.live("updates the global shell without replacing unrelated JSONC", () =>
     )
     expect(shells.status).toBe(200)
     expect(Array.isArray(yield* Effect.promise(() => shells.json()))).toBe(true)
+  }),
+)
+
+it.live("returns the background subagents capability and effective location default", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-capabilities-")))
+    const global = path.join(tmp.path, "global")
+    const disabled = path.join(tmp.path, "disabled")
+    const enabled = path.join(tmp.path, "enabled")
+    yield* Effect.promise(() =>
+      Promise.all([
+        fs.mkdir(global, { recursive: true }),
+        fs.mkdir(disabled, { recursive: true }),
+        fs.mkdir(enabled, { recursive: true }),
+      ]),
+    )
+    yield* Effect.promise(() =>
+      Promise.all([
+        fs.writeFile(
+          path.join(disabled, "opencode.json"),
+          JSON.stringify({ experimental: { background_subagents: false } }),
+        ),
+        fs.writeFile(
+          path.join(enabled, "opencode.json"),
+          JSON.stringify({ experimental: { background_subagents: true } }),
+        ),
+      ]),
+    )
+    const server = yield* startServer(global)
+    const capabilities = (directory: string) =>
+      Effect.promise(async () => {
+        const url = new URL("/api/experimental/capabilities", server.base)
+        url.searchParams.set("location[directory]", directory)
+        const response = await fetch(url, { headers: server.headers })
+        const body: unknown = await response.json()
+        return { status: response.status, body }
+      })
+
+    const off = yield* capabilities(disabled)
+    expect(off.status).toBe(200)
+    expect(off.body).toMatchObject({ data: { backgroundSubagents: false, sessionBackgroundSubagents: true } })
+
+    const on = yield* capabilities(enabled)
+    expect(on.status).toBe(200)
+    expect(on.body).toMatchObject({ data: { backgroundSubagents: true, sessionBackgroundSubagents: true } })
+  }),
+)
+
+it.live("applies global/project background subagents policy to two new sessions and native promotion", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-background-subagents-config-")))
+    const globalDir = path.join(tmp.path, "global")
+    const disabledDir = path.join(tmp.path, "disabled")
+    const inheritedDir = path.join(tmp.path, "inherited")
+    yield* Effect.promise(() =>
+      Promise.all([globalDir, disabledDir, inheritedDir].map((dir) => fs.mkdir(dir, { recursive: true }))),
+    )
+    yield* Effect.promise(() =>
+      Promise.all([
+        fs.writeFile(
+          path.join(globalDir, "opencode.json"),
+          JSON.stringify({ experimental: { background_subagents: true } }),
+        ),
+        fs.writeFile(
+          path.join(disabledDir, "opencode.json"),
+          JSON.stringify({ experimental: { background_subagents: false } }),
+        ),
+      ]),
+    )
+
+    const { handler, context } = yield* ServerFetch.makeWithContext({
+      app: { version: "test" },
+      database: { path: path.join(tmp.path, "opencode.db") },
+      config: { directory: globalDir, claude: false },
+      models: { fetch: false },
+      fs: { filewatcher: false },
+    })
+    const client = OpenCode.make({
+      baseUrl: "http://opencode.local",
+      fetch: Object.assign(
+        (input: string | URL | Request, init?: RequestInit) => handler(new Request(input, init)),
+        { preconnect: fetch.preconnect },
+      ),
+    })
+    const jobs = Context.get(context, Job.Service)
+
+    const capability = (directory: string) =>
+      Effect.promise(async () => {
+        const url = new URL("/api/experimental/capabilities", "http://opencode.local")
+        url.searchParams.set("location[directory]", directory)
+        const response = await handler(new Request(url))
+        return { status: response.status, body: (await response.json()) as unknown }
+      })
+    const disabledCapability = yield* capability(disabledDir)
+    expect(disabledCapability.status).toBe(200)
+    expect(disabledCapability.body).toMatchObject({
+      data: { backgroundSubagents: false, sessionBackgroundSubagents: true },
+    })
+    const inheritedCapability = yield* capability(inheritedDir)
+    expect(inheritedCapability.status).toBe(200)
+    expect(inheritedCapability.body).toMatchObject({
+      data: { backgroundSubagents: true, sessionBackgroundSubagents: true },
+    })
+
+    const disabledParent = yield* Effect.promise(() => client.session.create({ location: { directory: disabledDir } }))
+    const disabledChild = yield* Effect.promise(() => client.session.create({ parentID: disabledParent.id }))
+    const inheritedParent = yield* Effect.promise(
+      () => client.session.create({ location: { directory: inheritedDir } }),
+    )
+    const inheritedChild = yield* Effect.promise(() => client.session.create({ parentID: inheritedParent.id }))
+
+    const start = (parentID: Session.ID, childID: Session.ID, gate: Deferred.Deferred<void>) =>
+      jobs.start({
+        id: childID,
+        type: "subagent",
+        recovery: {
+          kind: "subagent",
+          parentSessionID: parentID,
+          childSessionID: childID,
+          agent: "explore",
+          description: "Config policy promotion",
+        },
+        run: Deferred.await(gate).pipe(Effect.as("done")),
+      })
+
+    const disabledGate = yield* Deferred.make<void>()
+    yield* start(Session.ID.make(disabledParent.id), Session.ID.make(disabledChild.id), disabledGate)
+    expect(yield* jobs.background(disabledChild.id)).toBeUndefined()
+    expect(yield* jobs.pendingBackground).toEqual([])
+
+    yield* Effect.promise(() => client.session.update({ sessionID: disabledParent.id, backgroundSubagents: true }))
+    expect((yield* Effect.promise(() => client.session.get({ sessionID: disabledParent.id }))).metadata).toMatchObject({
+      backgroundSubagents: true,
+    })
+    const promoted = yield* jobs.background(disabledChild.id)
+    expect(promoted).toMatchObject({ id: disabledChild.id, status: "running" })
+    if (!promoted?.notificationID) return yield* Effect.die("promoted notification id missing")
+    yield* Deferred.succeed(disabledGate, undefined)
+    yield* jobs.wait({ id: disabledChild.id })
+    yield* jobs.completeBackground(promoted.notificationID)
+
+    const inheritedGate = yield* Deferred.make<void>()
+    yield* start(Session.ID.make(inheritedParent.id), Session.ID.make(inheritedChild.id), inheritedGate)
+    const inheritedBackground = yield* jobs.background(inheritedChild.id)
+    expect(inheritedBackground).toMatchObject({ id: inheritedChild.id, status: "running" })
+    if (!inheritedBackground?.notificationID) return yield* Effect.die("inherited notification id missing")
+    yield* Deferred.succeed(inheritedGate, undefined)
+    yield* jobs.wait({ id: inheritedChild.id })
+    yield* jobs.completeBackground(inheritedBackground.notificationID)
   }),
 )
 

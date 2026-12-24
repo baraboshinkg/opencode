@@ -261,6 +261,8 @@ import type {
   ExperimentalPersistentPtyRemoveOutput,
   ExperimentalPersistentPtyConnectTokenInput,
   ExperimentalPersistentPtyConnectTokenOutput,
+  ExperimentalCapabilitiesGetInput,
+  ExperimentalCapabilitiesGetOutput,
   ExperimentalMediaGetInput,
   ExperimentalMediaGetOutput,
   ExperimentalBlobListInput,
@@ -807,6 +809,7 @@ export function make(options: ClientOptions) {
             body: {
               title: input["title"],
               metadata: input["metadata"],
+              backgroundSubagents: input["backgroundSubagents"],
               permissions: input["permissions"],
               archived: input["archived"],
             },
@@ -1740,6 +1743,20 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ).then((value) => value.data),
+      },
+      capabilities: {
+        get: (input?: ExperimentalCapabilitiesGetInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalCapabilitiesGetOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/capabilities`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
       },
       media: {
         get: (input: ExperimentalMediaGetInput, requestOptions?: RequestOptions) =>

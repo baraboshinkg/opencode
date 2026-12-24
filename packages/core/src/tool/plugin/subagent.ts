@@ -5,6 +5,7 @@ import type { Context } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Effect, Predicate, Schema } from "effect"
 import { Agent } from "../../agent.js"
+import { BackgroundSubagents } from "../../background-subagents.js"
 import { Config } from "../../config.js"
 import { Job } from "../../job.js"
 import { Model } from "../../model.js"
@@ -98,6 +99,13 @@ export const Plugin = {
                     (error) => new ToolFailure({ message: `Parent session not found: ${context.sessionID}`, error }),
                   ),
                 )
+              const policy = BackgroundSubagents.resolve({
+                metadata: parent.metadata,
+                entries: yield* config.entries(),
+                env: process.env,
+              })
+              if (!policy.enabled)
+                return yield* new ToolFailure({ message: BackgroundSubagents.disabledMessage(parent.metadata) })
               const limit = yield* SubagentDepth.reached(parent, sessions, config).pipe(
                 Effect.mapError(
                   (error) => new ToolFailure({ message: `Parent session not found: ${error.sessionID}`, error }),

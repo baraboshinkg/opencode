@@ -48,7 +48,9 @@ it.live("lists background jobs by session, kind, and descendants until completio
     const jobs = yield* Deferred.await(captured)
     const api = client(handler)
 
-    const root = yield* Effect.promise(() => api.session.create({ location: { directory: project } }))
+    const root = yield* Effect.promise(() =>
+      api.session.create({ location: { directory: project }, metadata: { backgroundSubagents: true } }),
+    )
     const child = yield* Effect.promise(() => api.session.create({ parentID: root.id }))
     const other = yield* Effect.promise(() => api.session.create({ location: { directory: project } }))
     const rootID = Session.ID.make(root.id)

@@ -46,6 +46,7 @@ Update mutable session properties.
 Body:
 - `title?: string`
 - `metadata?: Record<string, unknown>`
+- `backgroundSubagents?: boolean` Sets this session's background subagents override. When metadata is also sent it is the base that the override is applied to; otherwise the session's current metadata is preserved.
 - `permissions?: Permission.Ruleset`
 - `archived?: boolean` Archive the session with true or restore it with false. Repeating the current state is a no-op.
 

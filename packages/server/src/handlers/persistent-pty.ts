@@ -28,6 +28,7 @@ import { requestRef } from "../location"
 import { authorizedRequest, singleSearchParam } from "../middleware/authorization"
 import { makeArtifact } from "./artifact"
 import { makeBlob } from "./blob"
+import { makeCapabilities } from "./capabilities"
 import { makeBrowserTunnel } from "./experimental/browser-tunnel"
 import { makeAutomation } from "./automation"
 import { makeEnvSecret } from "./env-secret"
@@ -69,6 +70,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const space = yield* makeSpace
     const mediaGet = yield* makeMediaGet
     const blob = yield* makeBlob
+    const capabilities = yield* makeCapabilities
     const automation = yield* makeAutomation
     const machine = yield* makeMachine
     const machineLink = yield* makeMachineLink
@@ -77,6 +79,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const envSecret = yield* makeEnvSecret
 
     return handlers
+      .handle("experimental.capabilities.get", (ctx) => capabilities.get(ctx.query, ctx.request))
       .handleRaw("media.get", (ctx) => mediaGet(ctx.params.hash, ctx.request))
       .handle("blob.list", (ctx) => blob.list(ctx.query))
       .handleRaw("blob.create", (ctx) => blob.create(ctx.query, ctx.request))

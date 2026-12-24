@@ -1520,6 +1520,7 @@ declare module "opencode:plugin" {
         }
       }
       subagent_depth?: number
+      background_subagents?: boolean
       location_idle_timeout?: string | false
       machine_relays?: string[] | false
       policies?: Array<{
@@ -1765,6 +1766,11 @@ declare module "opencode:plugin" {
   export type EventVersionEncodedC3ea984aceae = 2
 
   export type EventVersionEncodedC77c5abcb68d = 1
+
+  export type ExperimentalCapabilities = {
+    backgroundSubagents: boolean
+    sessionBackgroundSubagents?: boolean | null
+  }
 
   export type ExperimentalJobUpdated = _Event1<"experimental.job.updated", {
     info: JobInfo
@@ -5122,6 +5128,14 @@ declare module "opencode:plugin" {
       browser: {
         tunnel: (input?: {}) => Promise<boolean>
       }
+      capabilities: {
+        get: (input?: {
+          location?: { directory?: string }
+        }) => Promise<{
+          location: LocationPublicRef
+          data: ExperimentalCapabilities
+        }>
+      }
       config: {
         update: (input?: {
           shell?: string | null
@@ -6095,6 +6109,7 @@ declare module "opencode:plugin" {
         sessionID: string
         title?: string | null
         metadata?: SessionMetadata | null
+        backgroundSubagents?: boolean | null
         permissions?: PermissionRuleset | null
         archived?: boolean | null
       }) => Promise<void>

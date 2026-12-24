@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Schema, Scope, Stream } from "effect"
 import { AIError, StreamEvent } from "@opencode/ai/effect"
 import { ChatCompletions } from "@opencode/ai/apis"
@@ -148,6 +148,15 @@ const nodes = LayerNode.group([
   LocationServiceMap.node,
   SessionStore.node,
 ])
+const previousBackgroundSubagents = process.env.OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS
+beforeAll(() => {
+  process.env.OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS = "true"
+})
+afterAll(() => {
+  if (previousBackgroundSubagents === undefined) delete process.env.OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS
+  else process.env.OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS = previousBackgroundSubagents
+})
+
 const replacements = [
   SessionExecution.node.replace(executionNode),
   Global.node.replace(tempGlobalLayer),
@@ -360,6 +369,42 @@ describe("SubagentTool", () => {
             status: "error",
             error: { type: "tool.execution", message: "Agent primary cannot run as a subagent" },
           })
+        }),
+      ),
+    ),
+  )
+
+  it.live("blocks a new background subagent before creating a child when disabled", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const parent = yield* sessions.create({ location, model: parentModel })
+          yield* sessions.setBackgroundSubagents({ sessionID: parent.id, enabled: false })
+          yield* withSubagent(parent.location)
+          const locations = yield* LocationServiceMap.Service
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+
+          expect(
+            yield* executeTool(registry, {
+              sessionID: parent.id,
+              ...toolIdentity,
+              call: {
+                type: "tool-call",
+                id: "call-disabled-subagent",
+                name: SubagentTool.name,
+                input: { agent: "reviewer", description: "disabled", prompt: "should fail" },
+              },
+            }),
+          ).toEqual({
+            status: "error",
+            error: {
+              type: "tool.execution",
+              message: "Background subagents are disabled for this session",
+            },
+          })
+          expect((yield* sessions.list({ parentID: parent.id })).data).toEqual([])
         }),
       ),
     ),

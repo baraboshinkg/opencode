@@ -1730,6 +1730,17 @@
                       }
                     ]
                   },
+                  "backgroundSubagents": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Sets this session's background subagents override. When metadata is also sent it is the base that the override is applied to; otherwise the session's current metadata is preserved."
+                  },
                   "permissions": {
                     "anyOf": [
                       {
@@ -13457,6 +13468,92 @@
         "x-websocket": true
       }
     },
+    "/api/experimental/capabilities": {
+      "get": {
+        "tags": ["experimental"],
+        "operationId": "experimental.capabilities.get",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "directory": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Absolute path of the directory."
+                }
+              },
+              "additionalProperties": false
+            },
+            "required": false,
+            "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "$ref": "#/components/schemas/Location.PublicRef"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ExperimentalCapabilities"
+                    }
+                  },
+                  "required": ["location", "data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Return the experimental capabilities of the requested location and the effective default background subagents setting for new sessions there. Experimental: may change without compatibility guarantees.",
+        "summary": "Get experimental capabilities"
+      }
+    },
     "/api/experimental/media/{hash}": {
       "get": {
         "tags": ["experimental"],
@@ -22068,6 +22165,9 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               },
+              "background_subagents": {
+                "type": "boolean"
+              },
               "location_idle_timeout": {
                 "anyOf": [
                   {
@@ -23089,6 +23189,28 @@
         "required": ["type", "aggregateID"],
         "additionalProperties": false,
         "description": "Marker emitted once when a log read reaches its captured watermark. The reader holds every event committed at or below seq."
+      },
+      "ExperimentalCapabilities": {
+        "type": "object",
+        "properties": {
+          "backgroundSubagents": {
+            "type": "boolean",
+            "description": "Effective default for new sessions at this location, from the location's config or the environment."
+          },
+          "sessionBackgroundSubagents": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether sessions at this location can override the setting through session metadata. Clients treat an absent value as unsupported."
+          }
+        },
+        "required": ["backgroundSubagents"],
+        "additionalProperties": false
       },
       "FileDiff.Info": {
         "type": "object",

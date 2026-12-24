@@ -221,6 +221,9 @@ pub fn session_update(input: &SessionUpdateInput) -> Call<()> {
     if let Some(value) = &input.metadata {
         call.field("metadata", value);
     }
+    if let Some(value) = &input.background_subagents {
+        call.field("backgroundSubagents", value);
+    }
     if let Some(value) = &input.permissions {
         call.field("permissions", value);
     }
@@ -1707,6 +1710,17 @@ pub fn experimental_persistent_pty_connect_token(
     call
 }
 
+/// `GET /api/experimental/capabilities` (`capabilities.get`)
+pub fn experimental_capabilities_get(
+    input: &ExperimentalCapabilitiesGetInput,
+) -> Call<ExperimentalCapabilitiesGetOutput> {
+    let mut call = Call::new("GET", "/api/experimental/capabilities".to_owned(), Reply::Json, 200, &[400, 401, 404]);
+    if let Some(value) = &input.location {
+        call.query("location", value);
+    }
+    call
+}
+
 /// `GET /api/experimental/media/:hash` (`media.get`)
 pub fn experimental_media_get(input: &ExperimentalMediaGetInput) -> Call<bytes::Bytes> {
     let mut call = Call::new("GET", String::new(), Reply::Binary, 200, &[400, 401, 404]);
@@ -2689,6 +2703,7 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 session_id: field(input, "sessionID")?,
                 title: field(input, "title")?,
                 metadata: field(input, "metadata")?,
+                background_subagents: field(input, "backgroundSubagents")?,
                 permissions: field(input, "permissions")?,
                 archived: field(input, "archived")?,
             })
@@ -3468,6 +3483,10 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 x_opencode_ticket: field(input, "x-opencode-ticket")?,
             })
             .cast())
+        })()),
+        "experimental.capabilities.get" => Some((|| {
+            Ok(experimental_capabilities_get(&ExperimentalCapabilitiesGetInput { location: field(input, "location")? })
+                .cast())
         })()),
         "experimental.media.get" => {
             Some((|| Ok(experimental_media_get(&ExperimentalMediaGetInput { hash: field(input, "hash")? }).cast()))())

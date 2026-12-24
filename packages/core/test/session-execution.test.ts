@@ -301,7 +301,7 @@ describe("SessionExecution lifecycle", () => {
       const database = yield* Database.Service
       const parent = Session.ID.make("ses_cancelled_background_parent")
       const child = Session.ID.make("ses_cancelled_background_child")
-      yield* seedSessions(database, [parent])
+      yield* seedSessions(database, [parent], { metadata: { backgroundSubagents: true } })
       yield* seedSessions(database, [child], { parent_id: parent })
 
       const running = yield* Deferred.make<void>()
@@ -394,7 +394,7 @@ describe("SessionExecution lifecycle", () => {
       const database = yield* Database.Service
       const parent = Session.ID.make("ses_declined_child_parent")
       const child = Session.ID.make("ses_declined_child")
-      yield* seedSessions(database, [parent])
+      yield* seedSessions(database, [parent], { metadata: { backgroundSubagents: true } })
       yield* seedSessions(database, [child], { parent_id: parent })
 
       const started = yield* Deferred.make<void>()
@@ -1056,7 +1056,7 @@ describe("SessionRestart background recovery", () => {
       const jobs = yield* Job.Service
       const parent = Session.ID.make("ses_background_shell_child_parent")
       const child = Session.ID.make("ses_background_shell_child")
-      yield* seedSessions(database, [parent])
+      yield* seedSessions(database, [parent], { metadata: { backgroundSubagents: true } })
       yield* seedSessions(database, [child], { parent_id: parent, time_suspended: Date.now() })
       yield* jobs.start({
         id: child,
@@ -1790,7 +1790,7 @@ describe("SessionRestart background recovery", () => {
             const store = yield* SessionStore.Service
             const parent = Session.ID.make("ses_shell_child_parent")
             const child = Session.ID.make("ses_shell_child")
-            yield* seedSessions(database, [parent])
+            yield* seedSessions(database, [parent], { metadata: { backgroundSubagents: true } })
             yield* seedSessions(database, [child], {
               parent_id: parent,
               time_suspended: Date.now(),
@@ -1887,7 +1887,11 @@ describe("SessionRestart background recovery", () => {
       const parent = Session.ID.make("ses_subagent_recovery_parent")
       const child = Session.ID.make("ses_subagent_recovery_child")
       const unrelated = Session.ID.make("ses_subagent_unrelated_child")
-      yield* seedSessions(database, [parent], { time_suspended: Date.now(), resume_attempts: 1 })
+      yield* seedSessions(database, [parent], {
+        time_suspended: Date.now(),
+        resume_attempts: 1,
+        metadata: { backgroundSubagents: true },
+      })
       yield* seedSessions(database, [child], { parent_id: parent, time_suspended: Date.now() })
       yield* seedSessions(database, [unrelated], { parent_id: parent })
       yield* jobs.start({
@@ -1967,7 +1971,7 @@ describe("SessionRestart background recovery", () => {
       const jobs = yield* Job.Service
       const parent = Session.ID.make("ses_subagent_completed_parent")
       const child = Session.ID.make("ses_subagent_completed_child")
-      yield* seedSessions(database, [parent])
+      yield* seedSessions(database, [parent], { metadata: { backgroundSubagents: true } })
       yield* seedSessions(database, [child], { parent_id: parent })
       const complete = yield* Deferred.make<string>()
       yield* jobs.start({
@@ -2206,7 +2210,7 @@ describe("SessionRestart background recovery", () => {
       const parent = Session.ID.make("ses_completion_conflict_parent")
       const child = Session.ID.make("ses_completion_conflict_child")
       const healthy = Session.ID.make("ses_completion_conflict_healthy")
-      yield* seedSessions(database, [parent])
+      yield* seedSessions(database, [parent], { metadata: { backgroundSubagents: true } })
       yield* seedSessions(database, [child], { parent_id: parent })
       yield* seedSessions(database, [healthy], { time_suspended: Date.now() })
       yield* jobs.start({
@@ -2272,7 +2276,11 @@ describe("SessionRestart background recovery", () => {
           Session.ID.make("ses_subagent_budget_child_1"),
           Session.ID.make("ses_subagent_budget_child_2"),
         ]
-        yield* seedSessions(database, [parent], { time_suspended: Date.now(), resume_attempts: resumeAttempts })
+        yield* seedSessions(database, [parent], {
+          time_suspended: Date.now(),
+          resume_attempts: resumeAttempts,
+          metadata: { backgroundSubagents: true },
+        })
         yield* seedSessions(database, children, { parent_id: parent })
         const complete = yield* Deferred.make<string>()
         for (const child of children) {
@@ -2346,7 +2354,7 @@ describe("SessionRestart background recovery", () => {
       const jobs = yield* Job.Service
       const parent = Session.ID.make("ses_subagent_exhausted_parent")
       const child = Session.ID.make("ses_subagent_exhausted_child")
-      yield* seedSessions(database, [parent])
+      yield* seedSessions(database, [parent], { metadata: { backgroundSubagents: true } })
       yield* seedSessions(database, [child], { parent_id: parent, time_suspended: Date.now(), resume_attempts: 2 })
       yield* jobs.start({
         id: child,

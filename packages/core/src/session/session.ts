@@ -7,6 +7,7 @@ import type { Permission } from "@opencode/schema/permission"
 import { Event } from "@opencode/schema/event"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Bus } from "../bus.js"
+import { BackgroundSubagents } from "../background-subagents.js"
 import { CodeModeAgents } from "../codemode/agents.js"
 import { Database } from "../database/database.js"
 import { Instance } from "../instance/service.js"
@@ -98,6 +99,17 @@ export const make = Effect.fn("Session.make")(function* () {
   ) {
     yield* get(sessionID)
     yield* bus.publish(SessionEvent.MetadataUpdated, { sessionID, metadata: input.metadata })
+  })
+  const setBackgroundSubagents = Effect.fn("Session.setBackgroundSubagents")(function* (
+    sessionID: SessionSchema.ID,
+    input: { enabled: boolean; metadata?: SessionSchema.Metadata },
+  ) {
+    const session = yield* get(sessionID)
+    // Only this session's override changes; a caller-supplied metadata block replaces the base as in V1.
+    yield* bus.publish(SessionEvent.MetadataUpdated, {
+      sessionID,
+      metadata: { ...(input.metadata ?? session.metadata ?? {}), [BackgroundSubagents.metadataKey]: input.enabled },
+    })
   })
   const setPermissions = Effect.fn("Session.setPermissions")(function* (
     sessionID: SessionSchema.ID,
@@ -361,6 +373,7 @@ export const make = Effect.fn("Session.make")(function* () {
     archive,
     unarchive,
     setMetadata,
+    setBackgroundSubagents,
     setPermissions,
     switchAgent,
     switchModel,
@@ -387,6 +400,7 @@ export const make = Effect.fn("Session.make")(function* () {
     const archive = operations.archive.bind(undefined, sessionID)
     const unarchive = operations.unarchive.bind(undefined, sessionID)
     const setMetadata = operations.setMetadata.bind(undefined, sessionID)
+    const setBackgroundSubagents = operations.setBackgroundSubagents.bind(undefined, sessionID)
     const setPermissions = operations.setPermissions.bind(undefined, sessionID)
     const switchAgent = operations.switchAgent.bind(undefined, sessionID)
     const switchModel = operations.switchModel.bind(undefined, sessionID)
@@ -416,6 +430,7 @@ export const make = Effect.fn("Session.make")(function* () {
       archive,
       unarchive,
       setMetadata,
+      setBackgroundSubagents,
       setPermissions,
       switchAgent,
       switchModel,

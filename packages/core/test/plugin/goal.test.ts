@@ -221,6 +221,7 @@ describe("goal plugin", () => {
       const session = yield* project()
       const sessions = yield* Session.Service
       const jobs = yield* Job.Service
+      yield* sessions.setBackgroundSubagents({ sessionID: session.id, enabled: true })
       const child = yield* sessions.create({ parentID: session.id, title: "Explore", agent: Agent.ID.make("build") })
       const done = yield* Deferred.make<string>()
       yield* jobs.start({
@@ -261,6 +262,7 @@ describe("goal plugin", () => {
       const jobs = yield* Job.Service
       const child = yield* sessions.create({ parentID: session.id, title: "Explore", agent: Agent.ID.make("build") })
       const grandchild = yield* sessions.create({ parentID: child.id, title: "Dig", agent: Agent.ID.make("build") })
+      yield* sessions.setBackgroundSubagents({ sessionID: child.id, enabled: true })
       yield* jobs.start({
         id: grandchild.id,
         type: "subagent",

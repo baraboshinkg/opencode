@@ -8,6 +8,7 @@ import path from "path"
 import { Effect, Result, SchemaIssue, SchemaParser } from "effect"
 import { ChildProcess } from "effect/process"
 import { Agent } from "../../agent.js"
+import { BackgroundSubagents } from "../../background-subagents.js"
 import { Command } from "../../command.js"
 import { Config } from "../../config.js"
 import { Location } from "../../location.js"
@@ -67,13 +68,25 @@ export const Plugin = define({
                         providerID: command.model.providerID,
                         ...(command.model.variant === undefined ? {} : { variant: command.model.variant }),
                       }
+                const parent =
+                  subagent ?? commandAgent?.mode === "subagent"
+                    ? yield* sessions.get(input.sessionID)
+                    : undefined
+                if (parent !== undefined) {
+                  const policy = BackgroundSubagents.resolve({
+                    metadata: parent.metadata,
+                    entries: yield* config.entries(),
+                    env: process.env,
+                  })
+                  if (!policy.enabled)
+                    return yield* Effect.fail(new Error(BackgroundSubagents.disabledMessage(parent.metadata)))
+                }
                 const text = yield* evaluateTemplate(command.template, input.prompt.text, {
                   location,
                   processes,
                   shell,
                 })
-                if (subagent ?? commandAgent?.mode === "subagent") {
-                  const parent = yield* sessions.get(input.sessionID)
+                if (parent !== undefined) {
                   const selected = yield* agents.select(agent ?? parent.agent)
                   const child = yield* sessions.create({
                     parentID: parent.id,

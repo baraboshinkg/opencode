@@ -1,5 +1,6 @@
 import { ArtifactEndpoints } from "./artifact.js"
 import { BlobEndpoints } from "./blob.js"
+import { CapabilitiesEndpoint } from "./capabilities.js"
 import { BrowserTunnelEndpoint } from "./experimental/browser-tunnel.js"
 import { AutomationEndpoints } from "./automation.js"
 import { EnvSecretEndpoints } from "./env-secret.js"
@@ -13,6 +14,7 @@ import { PushEndpoints } from "./push.js"
 
 /** `server.experimental`: routes under /api/experimental, without compatibility guarantees. */
 export const ExperimentalGroup = PersistentPtyGroup.add(
+  CapabilitiesEndpoint,
   MediaGetEndpoint,
   ...BlobEndpoints,
   BrowserTunnelEndpoint,

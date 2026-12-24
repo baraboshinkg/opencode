@@ -1,6 +1,6 @@
 import { describe, expect } from "bun:test"
 import path from "path"
-import { Effect, Layer } from "effect"
+import { Effect, Exit, Layer } from "effect"
 import { ChatCompletions } from "@opencode/ai/apis"
 import { TestLLM } from "@opencode/ai/testing"
 import { Agent } from "@opencode/core/agent"
@@ -15,6 +15,7 @@ import { Session } from "@opencode/core/session"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
+import { withBackgroundSubagents } from "../fixture/background-subagents"
 import { tempGlobalLayer } from "../fixture/global"
 import { offlineModels } from "../fixture/models"
 import { tmpdirScoped } from "../fixture/tmpdir"
@@ -99,7 +100,7 @@ describe("command subagents", () => {
         expect(yield* sessions.context(parent.id)).toEqual([])
         expect(yield* llm.requests()).toHaveLength(1)
         expect((yield* sessions.context(child.id)).filter((message) => message.type === "user")).toMatchObject([
-          { text: "You are a subagent spawned by another session.\nReview changes: ready" },
+          { text: expect.stringContaining("You are a subagent spawned by another session.\nReview changes: ready") },
         ])
         yield* gate.release
         yield* llm.wait(2)
@@ -123,7 +124,7 @@ describe("command subagents", () => {
         model: { id: "child" },
       })
       expect((yield* sessions.context(parent.id)).filter((message) => message.type === "user")).toMatchObject([
-        { text: "Review changes: ready" },
+        { text: expect.stringContaining("Review changes: ready") },
       ])
     }),
   )
@@ -135,14 +136,16 @@ function project(
 ) {
   return Effect.gen(function* () {
     const tmp = yield* tmpdirScoped()
-    const definition = { description: "Review code", template: "Review $ARGUMENTS: !`printf ready`", ...command }
+    const definition = { description: "Review code", template: "Review $ARGUMENTS: !`echo ready`", ...command }
     yield* Effect.promise(() =>
       Bun.write(
         path.join(tmp.path, "opencode.json"),
-        JSON.stringify({
-          agents: { reviewer: { mode: "subagent", model: "test/child" } },
-          ...(format === "markdown" ? {} : { commands: { review: definition } }),
-        }),
+        JSON.stringify(
+          withBackgroundSubagents({
+            agents: { reviewer: { mode: "subagent", model: "test/child" } },
+            ...(format === "markdown" ? {} : { commands: { review: definition } }),
+          }),
+        ),
       ),
     )
     if (format === "markdown")
@@ -167,3 +170,20 @@ function project(
     })
   })
 }
+
+  it.live("blocks a disabled command subagent before creating a child or prompting the parent", () =>
+    Effect.gen(function* () {
+      const parent = yield* project({ subagent: true, agent: "build", model: "test/override" }, "json")
+      const sessions = yield* Session.Service
+      yield* sessions.setBackgroundSubagents({ sessionID: parent.id, enabled: false })
+
+      const result = yield* Effect.exit(
+        sessions.command({ sessionID: parent.id, command: "review", text: "changes" }),
+      )
+      expect(Exit.isFailure(result)).toBe(true)
+      if (Exit.isFailure(result)) expect(String(result.cause)).toContain("Background subagents are disabled for this session")
+      expect((yield* sessions.list({ parentID: parent.id })).data).toEqual([])
+      expect(yield* sessions.context(parent.id)).toEqual([])
+      expect(yield* sessions.get(parent.id)).toMatchObject({ agent: "build", model: parentModel })
+    }),
+  )

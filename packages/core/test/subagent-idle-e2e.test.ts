@@ -46,6 +46,7 @@ import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Logger, Ref, Schedule, Schema, Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
+import { withBackgroundSubagents } from "./fixture/background-subagents"
 import { tempGlobalLayer } from "./fixture/global"
 import { offlineModels } from "./fixture/models"
 import { tmpdirScoped } from "./fixture/tmpdir"
@@ -261,8 +262,12 @@ type HarnessInput = {
 
 const setup = Effect.fnUntraced(function* (input?: HarnessInput) {
   const dir = yield* tmpdirScoped()
-  if (input?.config)
-    yield* Effect.promise(() => Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify(input.config)))
+  yield* Effect.promise(() =>
+    Bun.write(
+      path.join(dir.path, "opencode.json"),
+      JSON.stringify(withBackgroundSubagents(input?.config ?? {})),
+    ),
+  )
   const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
   const global = yield* Layer.buildWithScope(tempGlobalLayer, yield* Effect.scope)
   const llmContext = yield* Layer.buildWithScope(llmLayer, yield* Effect.scope)

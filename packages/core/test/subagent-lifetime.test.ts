@@ -17,6 +17,7 @@ import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { Tool } from "@opencode/core/tool"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
+import { withBackgroundSubagents } from "./fixture/background-subagents"
 import { tempGlobalLayer } from "./fixture/global"
 import { offlineModels } from "./fixture/models"
 import { tmpdirScoped } from "./fixture/tmpdir"
@@ -71,14 +72,19 @@ describe("subagent observer lifetime", () => {
           yield* Effect.promise(() =>
             Bun.write(
               `${parentDir.path}/opencode.json`,
-              JSON.stringify({
-                agents: { reviewer: { mode: "subagent" } },
-                permissions: [{ action: "*", resource: "*", effect: "allow" }],
-              }),
+              JSON.stringify(
+                withBackgroundSubagents({
+                  agents: { reviewer: { mode: "subagent" } },
+                  permissions: [{ action: "*", resource: "*", effect: "allow" }],
+                }),
+              ),
             ),
           )
           yield* Effect.promise(() =>
-            Bun.write(`${childDir.path}/opencode.json`, JSON.stringify({ agents: { reviewer: { mode: "subagent" } } })),
+            Bun.write(
+              `${childDir.path}/opencode.json`,
+              JSON.stringify(withBackgroundSubagents({ agents: { reviewer: { mode: "subagent" } } })),
+            ),
           )
           const sessions = yield* Session.Service
           const locations = yield* LocationServiceMap.Service

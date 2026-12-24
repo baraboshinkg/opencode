@@ -144,6 +144,7 @@ const harness = Effect.fnUntraced(function* (
       path.join(dir.path, "opencode.json"),
       JSON.stringify({
         experimental: {
+          background_subagents: true,
           codemode_agents: true,
           subagent_depth: opts.depth,
           ...(opts.join === true ? { subagent_join: true } : {}),

@@ -203,8 +203,11 @@ describe("LocationActivity eviction", () => {
         const map = yield* LocationServiceMap.Service
         const jobs = yield* Job.Service
         const sessionID = Session.ID.make("ses_background_job")
-        // The other side of the subagent is unknown, so only the owner's location can keep the graph.
-        const missing = Session.ID.make("ses_missing")
+        // The other subagent side lives in another location, so only the owner's location can keep the graph.
+        const otherID = Session.ID.make("ses_background_job_other")
+        const subagent = owner !== "shell"
+        const parentID = owner === "subagent parent" ? sessionID : otherID
+        const childID = owner === "subagent child" ? sessionID : otherID
         const ref = LocationServiceMap.canonical({ directory: AbsolutePath.make("/project") })
         const idle = Location.Ref.make({ directory: ref.directory, workspaceID: Workspace.ID.make("wrk_idle") })
         yield* db
@@ -214,14 +217,32 @@ describe("LocationActivity eviction", () => {
           .pipe(Effect.orDie)
         yield* db
           .insert(SessionTable)
-          .values({
-            id: sessionID,
-            project_id: Project.ID.global,
-            slug: "background",
-            directory: ref.directory,
-            title: "Background job",
-            version: "test",
-          })
+          .values([
+            {
+              id: sessionID,
+              project_id: Project.ID.global,
+              slug: "background",
+              directory: ref.directory,
+              title: "Background job",
+              version: "test",
+              ...(owner === "subagent child" ? { parent_id: otherID } : {}),
+              ...(owner === "subagent parent" ? { metadata: { backgroundSubagents: true } } : {}),
+            },
+            ...(subagent
+              ? [
+                  {
+                    id: otherID,
+                    project_id: Project.ID.global,
+                    slug: "background-other",
+                    directory: "/elsewhere",
+                    title: "Background job other side",
+                    version: "test",
+                    ...(owner === "subagent child" ? { metadata: { backgroundSubagents: true } } : {}),
+                    ...(owner === "subagent parent" ? { parent_id: sessionID } : {}),
+                  },
+                ]
+              : []),
+          ])
           .run()
           .pipe(Effect.orDie)
         yield* Location.Service.pipe(Effect.provide(map.get(ref)), Effect.scoped)
@@ -235,8 +256,8 @@ describe("LocationActivity eviction", () => {
               ? { kind: "shell", sessionID, shellID: "shell_background", command: "sleep 9999" }
               : {
                   kind: "subagent",
-                  parentSessionID: owner === "subagent parent" ? sessionID : missing,
-                  childSessionID: owner === "subagent child" ? sessionID : missing,
+                  parentSessionID: parentID,
+                  childSessionID: childID,
                   agent: "general",
                   description: "Background subagent",
                 },

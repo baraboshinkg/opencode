@@ -1,7 +1,7 @@
 // A direct durable tool call across a graceful restart: server 1 saves the call's data and hands over mid-call, server 2
 // waits on the saved data in the background and tells the session how it ended.
 import { describe, expect } from "bun:test"
-import { readdir, stat } from "node:fs/promises"
+import { mkdir, readdir, stat } from "node:fs/promises"
 import path from "path"
 import { Context, Deferred, Effect, Exit, Layer, Option, Schema, Scope, Stream } from "effect"
 import type { ChildProcess } from "effect/process"
@@ -91,6 +91,13 @@ const makeWorld = (fullCodemode = true) =>
       bin: path.join(root, "cache", "bin"),
       log: path.join(data, "log"),
       repos: path.join(data, "repos"),
+    })
+    yield* Effect.promise(async () => {
+      await mkdir(path.join(root, "config"), { recursive: true })
+      await Bun.write(
+        path.join(root, "config", "opencode.json"),
+        JSON.stringify({ experimental: { background_subagents: true } }),
+      )
     })
     const database = yield* Layer.build(Database.layer())
     const llm = yield* Layer.build(TestLLM.layer({ fallback: TestLLM.text("Done", "done") }))

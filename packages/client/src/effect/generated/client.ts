@@ -261,6 +261,8 @@ import type {
   ExperimentalPersistentPtyRemoveOutput,
   ExperimentalPersistentPtyConnectTokenInput,
   ExperimentalPersistentPtyConnectTokenOutput,
+  ExperimentalCapabilitiesGetInput,
+  ExperimentalCapabilitiesGetOutput,
   ExperimentalBlobListInput,
   ExperimentalBlobListOutput,
   ExperimentalBlobCreateInput,
@@ -598,6 +600,7 @@ const EndpointSessionUpdate = (raw: RawClient["server.session"]) => (input: Sess
       payload: {
         title: input["title"],
         metadata: input["metadata"],
+        backgroundSubagents: input["backgroundSubagents"],
         permissions: input["permissions"],
         archived: input["archived"],
       },
@@ -1800,6 +1803,14 @@ const EndpointExperimentalPersistentPtyConnectToken =
       ),
     )
 
+const EndpointExperimentalCapabilitiesGet =
+  (raw: RawClient["server.experimental"]) => (input?: ExperimentalCapabilitiesGetInput) =>
+    preserveEffect<ExperimentalCapabilitiesGetOutput>()(
+      raw["experimental.capabilities.get"]({ query: { location: input?.["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
 const EndpointExperimentalBlobList = (raw: RawClient["server.experimental"]) => (input?: ExperimentalBlobListInput) =>
   preserveEffect<ExperimentalBlobListOutput>()(
     raw["blob.list"]({
@@ -2260,6 +2271,7 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     remove: EndpointExperimentalPersistentPtyRemove(raw),
     connectToken: EndpointExperimentalPersistentPtyConnectToken(raw),
   },
+  capabilities: { get: EndpointExperimentalCapabilitiesGet(raw) },
   blob: {
     list: EndpointExperimentalBlobList(raw),
     create: EndpointExperimentalBlobCreate(raw),

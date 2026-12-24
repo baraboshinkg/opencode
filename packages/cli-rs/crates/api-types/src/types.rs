@@ -880,6 +880,7 @@ pub struct SessionUpdateInput {
     pub session_id: SessionID,
     pub title: Option<String>,
     pub metadata: Option<SessionMetadata>,
+    pub background_subagents: Option<bool>,
     pub permissions: Option<PermissionRuleset>,
     pub archived: Option<bool>,
 }
@@ -11905,6 +11906,26 @@ pub struct ExperimentalPersistentPtyConnectTokenInput {
 /// Output of `Client::experimental_persistent_pty_connect_token`.
 pub type ExperimentalPersistentPtyConnectTokenOutput = PtyTicketConnectToken;
 
+/// Input of `Client::experimental_capabilities_get`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalCapabilitiesGetInput {
+    pub location: Option<LocationQueryInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalCapabilities {
+    #[serde(rename = "backgroundSubagents")]
+    pub background_subagents: bool,
+    #[serde(rename = "sessionBackgroundSubagents", default, skip_serializing_if = "Option::is_none")]
+    pub session_background_subagents: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ExperimentalCapabilitiesGetOutput {
+    pub location: LocationPublicRef,
+    pub data: ExperimentalCapabilities,
+}
+
 string_type!(MediaHash, "`MediaHash`");
 
 /// Input of `Client::experimental_media_get`.
@@ -15007,6 +15028,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub image_generate: Option<ConfigEntryDocumentInfoExperimentalImageGenerate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent_depth: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_subagents: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location_idle_timeout: Option<ConfigEntryDocumentInfoExperimentalLocationIdleTimeout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

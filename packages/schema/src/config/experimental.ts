@@ -68,6 +68,10 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   subagent_depth: NonNegativeInt.pipe(optional).annotate({
     description: "Maximum subagent nesting depth. Defaults to 2.",
   }),
+  background_subagents: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "Allow subagents to run in the background. An explicit false disables new background subagents and promotions; omitted falls through to lower-priority config or the environment. An explicit session override takes precedence.",
+  }),
   location_idle_timeout: Schema.Union([Schema.DurationFromString, Schema.Literal(false)])
     .pipe(optional)
     .annotate({
