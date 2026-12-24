@@ -49,6 +49,8 @@ export interface Interface {
   ) => Effect.Effect<boolean>
   /** Resolves once this process owns no active execution for the Session. Returns immediately when idle and never starts work. */
   readonly awaitIdle: (sessionID: SessionSchema.ID) => Effect.Effect<void>
+  /** Whether the execution layer's owning scope is closing for shutdown/teardown. */
+  readonly isShuttingDown?: Effect.Effect<boolean>
   /** Rechecks a held subagent report after blocking work settles or is cancelled. */
   readonly recheckSubagent?: (
     sessionID: SessionSchema.ID,
@@ -283,6 +285,7 @@ export const layer = Layer.effect(
       resume: coordinator.run,
       wake: coordinator.wake,
       awaitIdle: coordinator.awaitIdle,
+      isShuttingDown: Effect.sync(() => coordinator.tearingDown()),
       recheckSubagent: (sessionID, wake) =>
         subagentReport.recheck(sessionID, wake).pipe(
           Effect.catchCause((cause) =>

@@ -32,6 +32,8 @@ export interface Coordinator<Key, E, Reason = never> {
   readonly interruption: (key: Key) => Reason | undefined
   /** Resolves once no execution is active for the key. Returns immediately when already idle and never starts work. */
   readonly awaitIdle: (key: Key) => Effect.Effect<void>
+  /** Whether the owning scope is closing; set before teardown interrupts the executions. */
+  readonly tearingDown: () => boolean
 }
 
 /**
@@ -75,6 +77,9 @@ export const make = <Key, E, Reason = never>(options: {
   Effect.gen(function* () {
     const executions = new Map<Key, Execution<E, Reason>>()
     const fork = yield* FiberSet.makeRuntime<never, void, never>().pipe(withoutParentSpan)
+    // Finalizers close in reverse order, so this runs before the FiberSet interrupts its fibers.
+    let tearingDown = false
+    yield* Effect.addFinalizer(() => Effect.sync(() => void (tearingDown = true)))
 
     const loop = (
       key: Key,
@@ -215,5 +220,6 @@ export const make = <Key, E, Reason = never>(options: {
       interrupt,
       interruption,
       awaitIdle,
+      tearingDown: () => tearingDown,
     }
   })

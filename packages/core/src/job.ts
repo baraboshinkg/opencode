@@ -101,6 +101,8 @@ type Active = {
   generation: number
   blockingSessions: Map<SessionSchema.ID, number>
   isBackgrounded: boolean
+  /** A foreground subagent's terminal result was claimed inline by its tool call, so it cannot be promoted later. */
+  inlineClaimed: boolean
   settling: boolean
   consumed: boolean
   reported: boolean
@@ -257,6 +259,18 @@ export interface Interface {
     id: string,
   ) => Effect.Effect<{ readonly generation: number; readonly running: boolean } | undefined>
   readonly prepareSubagentReport: (id: string, boundGeneration?: number) => Effect.Effect<SubagentReportState>
+  /**
+   * Claims a live foreground subagent job's terminal result for its tool call. Returns false for
+   * background jobs, other kinds, or already completed jobs. The claim also refuses promotion.
+   */
+  readonly claimForegroundSubagent: (id: string) => Effect.Effect<boolean>
+  /**
+   * Atomically cancels a live foreground subagent job when the call that launched it is interrupted.
+   * A backgrounded job (a concurrent promotion won) is left running, and a closed registry or job
+   * scope is a shutdown/teardown, so the job keeps its child claim for native recovery instead of
+   * turning the interrupt into a caller cancellation.
+   */
+  readonly cancelForegroundSubagent: (id: string) => Effect.Effect<void>
   readonly recordSubagentReport: (report: SubagentOutboxReport) => Effect.Effect<void>
   readonly deleteBackgroundRow: (notificationID: SessionMessage.ID) => Effect.Effect<void>
 }
@@ -547,6 +561,7 @@ export const make = Effect.gen(function* () {
           generation: yield* Ref.updateAndGet(state.generations, (generation) => generation + 1),
           blockingSessions: new Map<SessionSchema.ID, number>(),
           isBackgrounded: input.background === true,
+          inlineClaimed: false,
           settling: false,
           consumed: false,
           reported: false,
@@ -711,6 +726,9 @@ export const make = Effect.gen(function* () {
         // Recoverable work may finish before the caller backgrounds it.
         if (!job || (job.info.status !== "running" && !job.recovery)) return [{}, jobs]
         if (job.isBackgrounded) return [{ info: snapshot(job) }, jobs]
+        // A foreground subagent result already claimed inline belongs to its tool call; promoting it
+        // after that decision would duplicate the terminal result as a notice.
+        if (job.inlineClaimed) return [{}, jobs]
         if (!(yield* canPromoteSubagent(job))) return [{}, jobs]
         const next = yield* markBackground(job)
         moved = listed(next.info, next.recovery)
@@ -734,6 +752,7 @@ export const make = Effect.gen(function* () {
         for (const [id, job] of jobs) {
           if (job.info.status !== "running") continue
           if (job.isBackgrounded) continue
+          if (job.inlineClaimed) continue
           if (input.type !== undefined && job.info.type !== input.type) continue
           if (!job.blockingSessions.has(input.sessionID)) continue
           if (!(yield* canPromoteSubagent(job))) continue
@@ -753,7 +772,11 @@ export const make = Effect.gen(function* () {
   // "caller" saves a cancelled outbox row for its notice, "quiet" leaves no row and no entry because the caller
   // reports the cancel itself, and "teardown" (cancelSession) only stops the work.
   // Uninterruptible: once the entry says cancelled, the rest must run, or waiters hang and the work keeps going.
-  const cancelInternal = Effect.fnUntraced(function* (id: string, mode: "caller" | "quiet" | "teardown") {
+  const cancelInternal = Effect.fnUntraced(function* (
+    id: string,
+    mode: "caller" | "quiet" | "teardown",
+    guard?: (job: Active) => boolean,
+  ) {
     const quiet = mode === "quiet"
     const completed_at = yield* Clock.currentTimeMillis
     const result = yield* SynchronizedRef.modifyEffect(
@@ -761,6 +784,7 @@ export const make = Effect.gen(function* () {
       Effect.fnUntraced(function* (jobs): Effect.fn.Return<readonly [FinishResult, Map<string, Active>]> {
         const job = jobs.get(id)
         if (!job) return [{}, jobs]
+        if (guard !== undefined && !guard(job)) return [{}, jobs]
         if (job.info.status !== "running") return [{ info: snapshot(job), generation: job.scope }, jobs]
         // Settling work is already reporting its outcome, so a quiet cancel can't keep it from notifying.
         if (quiet && job.settling) return [{ info: snapshot(job) }, jobs]
@@ -1131,6 +1155,33 @@ export const make = Effect.gen(function* () {
     },
   )
 
+  const claimForegroundSubagent: Interface["claimForegroundSubagent"] = Effect.fn("Job.claimForegroundSubagent")(
+    function* (id) {
+      return yield* SynchronizedRef.modify(state.jobs, (jobs) => {
+        const job = jobs.get(id)
+        if (!job || job.info.type !== "subagent" || job.recovery?.kind !== "subagent" || job.isBackgrounded)
+          return [false, jobs]
+        if (job.inlineClaimed) return [job.info.status === "running" || job.info.status === "cancelled", jobs]
+        if (job.info.status !== "running" && job.info.status !== "cancelled") return [false, jobs]
+        return [true, new Map(jobs).set(id, { ...job, inlineClaimed: true })]
+      })
+    },
+  )
+
+  const cancelForegroundSubagent: Interface["cancelForegroundSubagent"] = Effect.fnUntraced(
+    function* (id) {
+      yield* cancelInternal(id, "caller", (job) =>
+        state.scope.state._tag !== "Closed" &&
+        job.scope.state._tag !== "Closed" &&
+        job.info.type === "subagent" &&
+        job.recovery?.kind === "subagent" &&
+        job.info.status === "running" &&
+        !job.isBackgrounded,
+      )
+    },
+    Effect.uninterruptible,
+  )
+
   // Called from inside Bus.publish's BEGIN IMMEDIATE commit callback: pure SQL only, never state.jobs.
   const recordSubagentReport: Interface["recordSubagentReport"] = Effect.fn("Job.recordSubagentReport")(
     function* (report) {
@@ -1183,6 +1234,8 @@ export const make = Effect.gen(function* () {
     isCancelled,
     currentGeneration,
     prepareSubagentReport,
+    claimForegroundSubagent,
+    cancelForegroundSubagent,
     recordSubagentReport,
     deleteBackgroundRow,
   })

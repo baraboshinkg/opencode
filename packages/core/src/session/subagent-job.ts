@@ -6,6 +6,8 @@ import type { LayerNode } from "@opencode/util/effect/layer-node"
 import { CodeModeAgents } from "../codemode/agents.js"
 import { Job } from "../job.js"
 import { Session } from "../session.js"
+import { SessionMessage } from "./message.js"
+import { SubagentCompletion } from "./subagent-completion.js"
 import { SessionExecution } from "./execution.js"
 import { SessionStopTree } from "./stop-tree.js"
 import type { SessionSchema } from "./schema.js"
@@ -13,8 +15,17 @@ import type { SessionSchema } from "./schema.js"
 type Recovery = Extract<Job.Recovery, { kind: "subagent" }>
 type StopTree = (sessionID: SessionSchema.ID) => Effect.Effect<void>
 
+export interface StartOptions {
+  /** Background defaults to true; false starts the foreground job a synchronous call waits on. */
+  readonly background?: boolean
+  /** With subagent_join, wait until the child's joined turn report is complete. */
+  readonly join?: boolean
+}
+
 export interface Interface {
-  readonly start: (recovery: Recovery) => Effect.Effect<Job.Info>
+  readonly start: (recovery: Recovery, options?: StartOptions) => Effect.Effect<Job.Info>
+  /** Whether the execution layer's owning scope is closing for shutdown/teardown. */
+  readonly isShuttingDown?: Effect.Effect<boolean>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SubagentJob") {}
@@ -62,9 +73,14 @@ export function start(
     /** Restart recovery continues the child's interrupted turn. */
     readonly continued?: boolean
     readonly stopTree?: StopTree
+    /** Defaults to true. A foreground job uses the completed turn as its terminal output. */
+    readonly background?: boolean
+    /** Reads the exact final reply of the completed turn for a foreground job. */
+    readonly result?: Effect.Effect<string, unknown>
   },
 ) {
   const id = recovery.childSessionID
+  const background = options?.background ?? true
   return jobs.start({
     id,
     type: "subagent",
@@ -72,7 +88,7 @@ export function start(
     metadata: options?.notificationID === undefined ? {} : undefined,
     recovery,
     notificationID: options?.notificationID,
-    background: true,
+    background,
     run: interruptOnCancel(
       jobs,
       execution,
@@ -82,11 +98,36 @@ export function start(
         yield* execution.resume(id, { continued: options?.continued })
         // Held work keeps the job running across idle turns until its report is acknowledged or it is cancelled.
         yield* jobs.awaitHeld(id)
+        if (!background && options?.result) return yield* options.result
         return ""
       }),
     ),
     cancel: cancelHook(jobs, execution, id, options?.stopTree),
   })
+}
+
+/** The completed turn's final reply from the messages recorded after the call's boundary. */
+function finalReply(messages: ReadonlyArray<SessionMessage.Info>, join: boolean) {
+  if (!join) {
+    const last = messages.findLast(
+      (message): message is SessionMessage.Assistant =>
+        message.type === "assistant" && message.time.completed !== undefined && message.error === undefined,
+    )
+    return SubagentCompletion.text(last)
+  }
+  const finals: SessionMessage.Assistant[] = []
+  let last: SessionMessage.Assistant | undefined
+  for (const message of messages) {
+    if (message.type === "assistant") {
+      last = message
+      continue
+    }
+    if (message.type !== "idle") continue
+    if (last?.time.completed !== undefined && last.error === undefined) finals.push(last)
+    last = undefined
+  }
+  if (last?.time.completed !== undefined && last.error === undefined) finals.push(last)
+  return SubagentCompletion.texts(finals)
 }
 
 /** Restores an unclaimed running subagent row after restart as a held job with its existing notification id. */
@@ -127,7 +168,27 @@ const make = Effect.gen(function* () {
   const context = yield* Effect.context<never>()
 
   return Service.of({
-    start: (recovery) => start(jobs, execution, recovery, { stopTree }).pipe(Effect.setContext(context)),
+    start: (recovery, options) => {
+      if (options?.background === false) {
+        return Effect.gen(function* () {
+          const capture = yield* sessions
+            .messages({ sessionID: recovery.childSessionID, order: "asc" })
+            .pipe(Effect.orElseSucceed(() => [] as SessionMessage.Info[]))
+          const before = new Set(capture.map((message) => message.id))
+          const result = sessions.messages({ sessionID: recovery.childSessionID, order: "asc" }).pipe(
+            Effect.map((messages) =>
+              finalReply(
+                messages.filter((message) => !before.has(message.id)),
+                options.join === true,
+              ),
+            ),
+          )
+          return yield* start(jobs, execution, recovery, { stopTree, background: false, result })
+        }).pipe(Effect.setContext(context))
+      }
+      return start(jobs, execution, recovery, { stopTree, background: true }).pipe(Effect.setContext(context))
+    },
+    ...(execution.isShuttingDown === undefined ? {} : { isShuttingDown: execution.isShuttingDown }),
   })
 })
 

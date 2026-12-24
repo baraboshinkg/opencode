@@ -3,7 +3,7 @@ export * as SubagentTool from "./subagent.js"
 import { ToolFailure } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
-import { Effect, Predicate, Schema } from "effect"
+import { Effect, Option, Predicate, Schema, Scope } from "effect"
 import { Agent } from "../../agent.js"
 import { BackgroundSubagents } from "../../background-subagents.js"
 import { Config } from "../../config.js"
@@ -34,6 +34,12 @@ export const backgroundResult = (sessionID: SessionSchema.ID, wait: boolean, joi
   ].join("\n"),
 })
 
+export const completedResult = (sessionID: SessionSchema.ID, output: string) => ({
+  sessionID,
+  status: "completed" as const,
+  output,
+})
+
 export const Input = Schema.Struct({
   agent: Schema.String.annotate({
     description:
@@ -45,6 +51,10 @@ export const Input = Schema.Struct({
     description:
       'NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can\'t run subagents. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant. Do not guess the ID: look the model up with the models tool, filtering to your own provider first.',
   }),
+  background: Schema.optionalKey(Schema.Boolean).annotate({
+    description:
+      'Run the subagent in the background. Omit or set false to wait in this call for the child\'s final answer. Set true only when background subagents are enabled for this session by experimental.background_subagents, the session override, or the environment; a disabled session rejects true before starting a child. A background call returns immediately and reports completion as a <background-result kind="subagent"> message.',
+  }),
   sessionID: Schema.optionalKey(SessionSchema.ID).annotate({
     description: "Send a follow-up to an existing subagent, running or finished. Omit to start a new one.",
   }),
@@ -52,18 +62,21 @@ export const Input = Schema.Struct({
 
 export const Output = Schema.Struct({
   sessionID: SessionSchema.ID,
-  status: Schema.Literal("running"),
+  status: Schema.Literals(["running", "completed"]),
   output: Schema.String,
 })
 export const description = (wait: boolean, join = false) =>
   [
     "Spawns an agent in a child session to work on the specified task.",
+    "By default (background omitted or false) the call waits for the child's final answer and returns it directly with the session ID. Set background: true only when background subagents are enabled for this session; that returns immediately with a sessionID, and is rejected before starting a child when disabled.",
     join
-      ? 'Subagents always run in the background: the call returns immediately with a sessionID, and you receive a `<background-result kind="subagent">` message when the child goes idle.'
-      : 'Subagents always run in the background: the call returns immediately with a sessionID, and you receive a `<background-result kind="subagent">` message each time the child goes idle, including after later work.',
-    wait
-      ? "Keep working on non-overlapping tasks, or call `wait` when you have nothing else to do. Do not sleep, poll, or proactively check on the child's progress."
-      : "Keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.",
+      ? 'A background subagent reports a `<background-result kind="subagent">` message when the child goes idle.'
+      : 'A background subagent reports a `<background-result kind="subagent">` message each time the child goes idle, including after later work.',
+    join
+      ? "For background work, keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress."
+      : wait
+        ? "For background work, keep working on non-overlapping tasks, or call `wait` when you have nothing else to do. Do not sleep, poll, or proactively check on the child's progress."
+        : "For background work, keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.",
     "New child sessions start with fresh context, so include all relevant context and instructions when you don't pass a sessionID.",
     "Pass the returned sessionID to continue that specific child conversation. A follow-up to a running child joins its current run.",
   ].join("\n")
@@ -90,74 +103,109 @@ export const Plugin = {
           description: description(waitOffered(flags), flags.current().subagent_join.enabled),
           input: Input,
           output: Output,
-          execute: (input, context) =>
-            Effect.gen(function* () {
-              const parent = yield* sessions
-                .get(context.sessionID)
-                .pipe(
-                  Effect.mapError(
-                    (error) => new ToolFailure({ message: `Parent session not found: ${context.sessionID}`, error }),
+          execute: (input, context) => {
+            // A foreground sync call owns its child until the call returns. Track it so a caller
+            // fiber interrupt (a failed sibling tool or a stop during launch) cancels the same job
+            // instead of leaving the child running without its waiter; closing the owning scope is
+            // shutdown teardown and keeps the child claim for native recovery.
+            let foregroundChildID: SessionSchema.ID | undefined
+            return Effect.gen(function* () {
+              const requestedBackground = input.background === true
+              const joinFlag = flags.current().subagent_join.enabled
+              const failCancelled = () => Effect.fail(new ToolFailure({ message: "Subagent cancelled" }))
+              // A user's stop is cooperative while the call is still preparing: fail before any child,
+              // prompt or job side effect instead of letting the step interrupt the fiber mid-launch.
+              const abortable = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E | ToolFailure> =>
+                context.cancel === undefined
+                  ? effect
+                  : Effect.raceFirst(effect, context.cancel.pipe(Effect.andThen(failCancelled())))
+              const parent = yield* abortable(
+                sessions
+                  .get(context.sessionID)
+                  .pipe(
+                    Effect.mapError(
+                      (error) => new ToolFailure({ message: `Parent session not found: ${context.sessionID}`, error }),
+                    ),
                   ),
-                )
+              )
               const policy = BackgroundSubagents.resolve({
                 metadata: parent.metadata,
-                entries: yield* config.entries(),
+                entries: yield* abortable(config.entries()),
                 env: process.env,
               })
-              if (!policy.enabled)
+              if (requestedBackground && !policy.enabled)
                 return yield* new ToolFailure({ message: BackgroundSubagents.disabledMessage(parent.metadata) })
-              const limit = yield* SubagentDepth.reached(parent, sessions, config).pipe(
-                Effect.mapError(
-                  (error) => new ToolFailure({ message: `Parent session not found: ${error.sessionID}`, error }),
+              const limit = yield* abortable(
+                SubagentDepth.reached(parent, sessions, config).pipe(
+                  Effect.mapError(
+                    (error) => new ToolFailure({ message: `Parent session not found: ${error.sessionID}`, error }),
+                  ),
                 ),
               )
               if (limit !== undefined)
                 return yield* new ToolFailure({
                   message: `Subagent depth limit reached (${limit}). Increase "experimental.subagent_depth" to allow nested subagents.`,
                 })
-              const agent = yield* agents.resolve(input.agent)
+              const agent = yield* abortable(agents.resolve(input.agent))
               if (agent === undefined) return yield* new ToolFailure({ message: `Unknown agent: ${input.agent}` })
               if (agent.mode === "primary")
                 return yield* new ToolFailure({ message: `Agent ${input.agent} cannot run as a subagent` })
-              yield* permission
-                .assert({
-                  action: name,
-                  resources: [agent.id],
-                  save: [agent.id],
-                  ...Permission.invocation(context),
-                })
-                .pipe(Effect.mapError((error) => new ToolFailure({ message: `Subagent denied: ${agent.id}`, error })))
+              yield* abortable(
+                permission
+                  .assert({
+                    action: name,
+                    resources: [agent.id],
+                    save: [agent.id],
+                    ...Permission.invocation(context),
+                  })
+                  .pipe(Effect.mapError((error) => new ToolFailure({ message: `Subagent denied: ${agent.id}`, error }))),
+              )
 
               const existing =
                 input.sessionID === undefined
                   ? undefined
-                  : yield* sessions
-                      .get(input.sessionID)
-                      .pipe(
+                  : yield* abortable(
+                      sessions.get(input.sessionID).pipe(
                         Effect.mapError(
                           (error) =>
                             new ToolFailure({ message: `Subagent session not found: ${input.sessionID}`, error }),
                         ),
-                      )
+                      ),
+                    )
               if (existing !== undefined && existing.parentID !== context.sessionID)
                 return yield* new ToolFailure({
                   message: `Session ${existing.id} is not a child of the current session`,
                 })
-              const override = input.model === undefined ? undefined : yield* resolveModel(input.model)
+              const override =
+                input.model === undefined ? undefined : yield* abortable(resolveModel(input.model))
               // Continuing with a different agent switches the child, mirroring create semantics
               // where an explicit model wins over the agent's configured model, which wins over the inherited one.
               if (existing !== undefined) {
                 const switched = existing.agent !== agent.id
                 const model = override ?? (switched ? agent.model : undefined)
-                yield* Effect.all([
-                  switched ? sessions.switchAgent({ sessionID: existing.id, agent: agent.id }) : Effect.void,
-                  model === undefined ? Effect.void : sessions.switchModel({ sessionID: existing.id, model }),
-                ]).pipe(
-                  Effect.mapError(
-                    (error) => new ToolFailure({ message: `Failed to switch subagent session: ${existing.id}`, error }),
+                yield* abortable(
+                  Effect.all([
+                    switched ? sessions.switchAgent({ sessionID: existing.id, agent: agent.id }) : Effect.void,
+                    model === undefined ? Effect.void : sessions.switchModel({ sessionID: existing.id, model }),
+                  ]).pipe(
+                    Effect.mapError(
+                      (error) => new ToolFailure({ message: `Failed to switch subagent session: ${existing.id}`, error }),
+                    ),
                   ),
                 )
               }
+              // A cancellation already pending before launch must not create a child or prompt.
+              if (context.cancel !== undefined)
+                yield* Effect.raceFirst(
+                  context.cancel.pipe(Effect.as("cancelled" as const)),
+                  Effect.yieldNow.pipe(Effect.as("active" as const)),
+                ).pipe(
+                  Effect.flatMap((state) =>
+                    state === "cancelled"
+                      ? failCancelled()
+                      : Effect.succeed(undefined as void),
+                  ),
+                )
 
               // A subagent is an independent conversation; don't implicitly inherit persistent reasoning.
               const inherited =
@@ -165,66 +213,136 @@ export const Plugin = {
                   ? Model.Ref.make({ id: parent.model.id, providerID: parent.model.providerID })
                   : parent.model
               const model = override ?? agent.model ?? inherited
-              const child =
-                existing ??
-                (yield* sessions
-                  .create({
-                    parentID: context.sessionID,
-                    title: input.description,
-                    agent: agent.id,
-                    model,
+
+              // Creation, admission and Job.start form one uninterruptible step: once a child exists
+              // its prompt and job must exist too, so a shutdown or stop never leaves an orphan child.
+              // A pending foreground interrupt is delivered after this step: while the call's scope
+              // stays open an explicit stop cancels the job through the call-level cleanup, and when
+              // the owning scope closes for shutdown the job keeps its child claim for native recovery.
+              // A background job keeps its durable lifecycle.
+              const launched = yield* Effect.uninterruptible(
+                Effect.gen(function* () {
+                  const child =
+                    existing ??
+                    (yield* sessions
+                      .create({
+                        parentID: context.sessionID,
+                        title: input.description,
+                        agent: agent.id,
+                        model,
+                      })
+                      .pipe(
+                        Effect.mapError(
+                          (error) =>
+                            new ToolFailure({
+                              message:
+                                error._tag === "Session.FolderNotFoundError"
+                                  ? error.message
+                                  : `Parent session not found: ${context.sessionID}`,
+                              error,
+                            }),
+                        ),
+                      ))
+                  // A child that is not draining yet must be admitted without waking: the job's resume
+                  // owns the start, so the period cannot run before its boundary is registered.
+                  const running =
+                    existing !== undefined &&
+                    ((yield* sessions.active).has(existing.id) ||
+                      (yield* jobs.get(existing.id))?.status === "running")
+                  yield* context.progress({ sessionID: child.id, status: "running" })
+                  yield* sessions
+                    .prompt({
+                      sessionID: child.id,
+                      text:
+                        existing === undefined
+                          ? ["You are a subagent spawned by another session.", input.prompt].join("\n")
+                          : input.prompt,
+                      ...(running ? {} : { resume: false }),
+                    })
+                    .pipe(
+                      Effect.mapError(
+                        (error) => new ToolFailure({ message: `Failed to prompt subagent: ${child.id}`, error }),
+                      ),
+                    )
+                  const recovery = {
+                    kind: "subagent" as const,
+                    parentSessionID: context.sessionID,
+                    childSessionID: child.id,
+                    agent: agent.name,
+                    description: input.description,
+                  }
+                  const started = yield* subagents.start(recovery, {
+                    background: requestedBackground,
+                    join: joinFlag,
                   })
-                  .pipe(
-                    Effect.mapError(
-                      (error) =>
-                        new ToolFailure({
-                          message:
-                            error._tag === "Session.FolderNotFoundError"
-                              ? error.message
-                              : `Parent session not found: ${context.sessionID}`,
-                          error,
-                        }),
+                  if (!requestedBackground) foregroundChildID = child.id
+                  return { child, recovery, started }
+                }),
+              )
+
+              if (requestedBackground) {
+                let backgrounded = launched.started
+                // Continuing a foreground child with background=true promotes that same job instead of
+                // starting a second one. If its terminal result was already claimed inline, the job is
+                // finishing synchronously and the wait below returns that single result.
+                if (backgrounded.notificationID === undefined) {
+                  const promoted = yield* jobs.background(launched.child.id)
+                  if (promoted?.notificationID !== undefined) backgrounded = promoted
+                }
+                if (backgrounded.notificationID !== undefined)
+                  return backgroundResult(launched.child.id, waitOffered(flags), joinFlag)
+              }
+
+              // Foreground is the default: wait until the same job finishes or is promoted to background.
+              const waiting = jobs.block({ id: launched.child.id, sessionID: context.sessionID })
+              const outcome = yield* (context.cancel === undefined
+                ? waiting.pipe(Effect.map((result) => ({ type: "blocked" as const, result })))
+                : Effect.raceFirst(
+                    waiting.pipe(Effect.map((result) => ({ type: "blocked" as const, result }))),
+                    context.cancel.pipe(
+                      Effect.andThen(jobs.cancel(launched.child.id).pipe(Effect.ignore)),
+                      Effect.as({ type: "cancelled" as const }),
                     ),
                   ))
-
-              // A child that is not draining yet must be admitted without waking: the job's resume
-              // owns the start, so the period cannot run before its boundary is registered.
-              const running =
-                existing !== undefined &&
-                ((yield* sessions.active).has(existing.id) || (yield* jobs.get(existing.id))?.status === "running")
-              yield* context.progress({ sessionID: child.id, status: "running" })
-
-              yield* sessions
-                .prompt({
-                  sessionID: child.id,
-                  text:
-                    existing === undefined
-                      ? ["You are a subagent spawned by another session.", input.prompt].join("\n")
-                      : input.prompt,
-                  ...(running ? {} : { resume: false }),
+              if (outcome.type === "cancelled") return yield* failCancelled()
+              const blocked = outcome.result
+              if (blocked === undefined)
+                return yield* new ToolFailure({ message: `Subagent job not found (sessionID: ${launched.child.id})` })
+              if (blocked.type === "backgrounded")
+                return backgroundResult(launched.child.id, waitOffered(flags), joinFlag)
+              const info = blocked.info
+              if (info.status === "error")
+                return yield* new ToolFailure({
+                  message: `Subagent failed (sessionID: ${launched.child.id}): ${info.error ?? "Subagent failed"}`,
                 })
-                .pipe(
-                  Effect.mapError(
-                    (error) => new ToolFailure({ message: `Failed to prompt subagent: ${child.id}`, error }),
-                  ),
-                )
-
-              const recovery = {
-                kind: "subagent" as const,
-                parentSessionID: context.sessionID,
-                childSessionID: child.id,
-                agent: agent.name,
-                description: input.description,
-              }
-              yield* subagents.start(recovery)
-              return backgroundResult(child.id, waitOffered(flags), flags.current().subagent_join.enabled)
+              if (info.status === "cancelled") return yield* failCancelled()
+              if (info.status !== "completed")
+                return yield* new ToolFailure({
+                  message: `Subagent finished with unexpected status (${info.status}) (sessionID: ${launched.child.id})`,
+                })
+              return completedResult(launched.child.id, info.output ?? "")
             }).pipe(
+              Effect.onInterrupt(() =>
+                Effect.suspend(() => {
+                  if (foregroundChildID === undefined) return Effect.void
+                  const childID = foregroundChildID
+                  return Effect.gen(function* () {
+                    // Closing the call's own scope or the execution layer's scope is shutdown teardown,
+                    // not a caller cancellation: keep the job and child claim for native recovery.
+                    const scope = yield* Effect.serviceOption(Scope.Scope)
+                    if (Option.isSome(scope) && scope.value.state._tag === "Closed") return
+                    if (subagents.isShuttingDown !== undefined && (yield* subagents.isShuttingDown)) return
+                    yield* jobs.cancelForegroundSubagent(childID)
+                  }).pipe(Effect.ignoreCause)
+                }),
+              ),
               Effect.map((output) => ({
                 output,
                 content: output.output,
                 metadata: { sessionID: output.sessionID, status: output.status },
               })),
-            ),
+            )
+          },
         }),
       )
       .pipe(Effect.orDie)

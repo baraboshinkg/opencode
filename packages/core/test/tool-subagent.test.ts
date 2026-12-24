@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { Context, Deferred, Effect, Exit, Fiber, Layer, Schema, Scope, Stream } from "effect"
+import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Schedule, Schema, Scope, Stream } from "effect"
 import { AIError, StreamEvent } from "@opencode/ai/effect"
 import { ChatCompletions } from "@opencode/ai/apis"
 import { TestLLM } from "@opencode/ai/testing"
@@ -167,6 +167,32 @@ const it = testEffect(
   AppNodeBuilder.build(nodes, [...replacements, PluginSupervisor.node.replace(subagentPluginSupervisor)]),
 )
 const completionLLM = TestLLM.layer({ fallback: TestLLM.text(childText, "completion") })
+// Pauses a foreground SubagentJob start so a test can interrupt the call inside its
+// uninterruptible launch window and let the pending stop land after launch.
+let foregroundStartPause:
+  | { readonly entered: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void> }
+  | undefined
+const gatedSubagentJob = SubagentJob.node.replace(
+  SubagentJob.node.mapLayer((base) =>
+    Layer.effect(
+      SubagentJob.Service,
+      Effect.map(SubagentJob.Service, (subagents) =>
+        SubagentJob.Service.of({
+          ...subagents,
+          start: (recovery, options) => {
+            const pause = foregroundStartPause
+            if (pause === undefined || options?.background !== false) return subagents.start(recovery, options)
+            return Effect.gen(function* () {
+              yield* Deferred.succeed(pause.entered, undefined)
+              yield* Deferred.await(pause.release)
+              return yield* subagents.start(recovery, options)
+            })
+          },
+        }),
+      ),
+    ).pipe(Layer.provide(base)),
+  ),
+)
 const completionIt = testEffect(
   Layer.merge(
     completionLLM,
@@ -175,6 +201,7 @@ const completionIt = testEffect(
       offlineModels,
       PluginSupervisor.node.replace(subagentPluginSupervisor),
       LayerNodePlatform.aiClient.replace(completionLLM),
+      gatedSubagentJob,
       SessionRunnerModel.node.replace(
         Layer.succeed(SessionRunnerModel.Service, {
           select: (session) => Effect.fail(new SessionRunnerModel.ModelNotSelectedError({ sessionID: session.id })),
@@ -238,7 +265,7 @@ const withSubagent = (location: Location.Ref) =>
     ).pipe(Effect.provide(locations.get(location)))
   })
 
-test("subagent_join wording simplifies idle wording while leaving flag-off unchanged", () => {
+test("subagent_join wordings reflect sync default and background notices", () => {
   const child = Session.ID.make("ses_wording_child")
   const joined = SubagentTool.backgroundResult(child, false, true)
   expect(joined.output).toContain(
@@ -246,13 +273,23 @@ test("subagent_join wording simplifies idle wording while leaving flag-off uncha
   )
   expect(joined.output).not.toContain("later round of work")
   expect(SubagentTool.description(false, true)).toContain(
-    'Subagents always run in the background: the call returns immediately with a sessionID, and you receive a `<background-result kind="subagent">` message when the child goes idle.',
+    "By default (background omitted or false) the call waits for the child's final answer and returns it directly with the session ID.",
+  )
+  expect(SubagentTool.description(false, true)).toContain(
+    'A background subagent reports a `<background-result kind="subagent">` message when the child goes idle.',
   )
   expect(SubagentTool.description(false, true)).not.toContain("each time the child goes idle")
 
   const legacy = SubagentTool.backgroundResult(child, false)
   expect(legacy.output).toContain("when it goes idle, and again after each later round of work.")
-  expect(SubagentTool.description(false)).toContain("each time the child goes idle, including after later work.")
+  expect(SubagentTool.description(false)).toContain(
+    "A background subagent reports a `<background-result kind=\"subagent\">` message each time the child goes idle, including after later work.",
+  )
+  expect(SubagentTool.completedResult(child, "final answer")).toEqual({
+    sessionID: child,
+    status: "completed",
+    output: "final answer",
+  })
 })
 
 describe("SubagentTool", () => {
@@ -291,7 +328,7 @@ describe("SubagentTool", () => {
               type: "tool-call",
               id: "call-completion-replay",
               name: SubagentTool.name,
-              input: { agent: "reviewer", description: "background review", prompt: "review" },
+              input: { agent: "reviewer", description: "background review", prompt: "review", background: true },
             },
           })
           const marker = yield* Deferred.await(admitted)
@@ -394,7 +431,7 @@ describe("SubagentTool", () => {
                 type: "tool-call",
                 id: "call-disabled-subagent",
                 name: SubagentTool.name,
-                input: { agent: "reviewer", description: "disabled", prompt: "should fail" },
+                input: { agent: "reviewer", description: "disabled", prompt: "should fail", background: true },
               },
             }),
           ).toEqual({
@@ -405,6 +442,40 @@ describe("SubagentTool", () => {
             },
           })
           expect((yield* sessions.list({ parentID: parent.id })).data).toEqual([])
+        }),
+      ),
+    ),
+  )
+
+  it.live("runs a sync subagent even when background subagents are disabled", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const parent = yield* sessions.create({ location, model: parentModel })
+          yield* sessions.setBackgroundSubagents({ sessionID: parent.id, enabled: false })
+          yield* withSubagent(parent.location)
+          const locations = yield* LocationServiceMap.Service
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+
+          const result = yield* executeTool(registry, {
+            sessionID: parent.id,
+            ...toolIdentity,
+            call: {
+              type: "tool-call",
+              id: "call-disabled-sync-subagent",
+              name: SubagentTool.name,
+              input: { agent: "reviewer", description: "sync disabled", prompt: "should still run" },
+            },
+          })
+          expect(result).toMatchObject({
+            status: "completed",
+            output: { status: "completed", output: childText },
+            metadata: { status: "completed" },
+          })
+          expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(1)
+          expect(yield* (yield* Job.Service).pendingBackground).toEqual([])
         }),
       ),
     ),
@@ -469,7 +540,7 @@ describe("SubagentTool", () => {
                 type: "tool-call",
                 id: `call-nested-subagent-${sessionID}`,
                 name: SubagentTool.name,
-                input: { agent: "reviewer", description: "nested", prompt: "nested review" },
+                input: { agent: "reviewer", description: "nested", prompt: "nested review", background: true },
               },
             })
 
@@ -521,7 +592,7 @@ describe("SubagentTool", () => {
                 type: "tool-call",
                 id: `call-general-subagent-${sessionID}`,
                 name: SubagentTool.name,
-                input: { agent: "general", description: "nested", prompt: "nested work" },
+                input: { agent: "general", description: "nested", prompt: "nested work", background: true },
               },
             })
 
@@ -562,7 +633,14 @@ describe("SubagentTool", () => {
               type: "tool-call",
               id: "call-subagent",
               name: SubagentTool.name,
-              input: { agent: "reviewer", description: "review", prompt: "review this", model: "", sessionID: "" },
+              input: {
+                agent: "reviewer",
+                description: "review",
+                prompt: "review this",
+                model: "",
+                sessionID: "",
+                background: true,
+              },
             },
           })
 
@@ -594,7 +672,7 @@ describe("SubagentTool", () => {
               type: "tool-call",
               id: "call-subagent-fallback",
               name: SubagentTool.name,
-              input: { agent: "fallback", description: "fallback", prompt: "fallback" },
+              input: { agent: "fallback", description: "fallback", prompt: "fallback", background: true },
             },
           })
           const fallbackChild = yield* sessions.get(outputSessionID(fallback.metadata))
@@ -622,7 +700,7 @@ describe("SubagentTool", () => {
               type: "tool-call",
               id: "call-subagent-first",
               name: SubagentTool.name,
-              input: { agent: "reviewer", description: "review", prompt: "review this" },
+              input: { agent: "reviewer", description: "review", prompt: "review this", background: true },
             },
           })
           const childID = outputSessionID(first.metadata)
@@ -639,6 +717,7 @@ describe("SubagentTool", () => {
                 prompt: "continue this",
                 sessionID: childID,
                 model: "",
+                background: true,
               },
             },
           })
@@ -678,7 +757,19 @@ describe("SubagentTool", () => {
           const locations = yield* LocationServiceMap.Service
           const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
           const jobs = yield* Job.Service
-          yield* jobs.start({ id: child.id, type: SubagentTool.name, run: Effect.never })
+          yield* jobs.start({
+            id: child.id,
+            type: SubagentTool.name,
+            recovery: {
+              kind: "subagent",
+              parentSessionID: parent.id,
+              childSessionID: child.id,
+              agent: "reviewer",
+              description: "review",
+            },
+            background: true,
+            run: Effect.never,
+          })
 
           const result = yield* executeTool(registry, {
             sessionID: parent.id,
@@ -692,6 +783,7 @@ describe("SubagentTool", () => {
                 description: "follow up",
                 prompt: "continue while running",
                 sessionID: child.id,
+                background: true,
               },
             },
           })
@@ -739,7 +831,7 @@ describe("SubagentTool", () => {
                 type: "tool-call",
                 id,
                 name: SubagentTool.name,
-                input: { agent: "reviewer", description: "review", prompt: id, ...input },
+                input: { agent: "reviewer", description: "review", prompt: id, background: true, ...input },
               },
             }).pipe(Effect.timeout("2 seconds"))
 
@@ -798,7 +890,7 @@ describe("SubagentTool", () => {
                 type: "tool-call" as const,
                 id,
                 name: SubagentTool.name,
-                input: { agent, description: "follow up", prompt: "continue", sessionID },
+                input: { agent, description: "follow up", prompt: "continue", sessionID, background: true },
               },
             })
 
@@ -881,7 +973,7 @@ describe("SubagentTool", () => {
                 type: "tool-call" as const,
                 id,
                 name: SubagentTool.name,
-                input: { agent: "reviewer", description: "review", prompt: "review this", ...input },
+                input: { agent: "reviewer", description: "review", prompt: "review this", background: true, ...input },
               },
             })
 
@@ -965,7 +1057,7 @@ describe("SubagentTool", () => {
               type: "tool-call",
               id: "call-background-subagent",
               name: SubagentTool.name,
-              input: { agent: "reviewer", description: "background review", prompt: "review" },
+              input: { agent: "reviewer", description: "background review", prompt: "review", background: true },
             },
           })
           const childID = outputSessionID(settled.metadata)
@@ -1023,7 +1115,7 @@ const reportingFixture = () =>
           type: "tool-call" as const,
           id,
           name: SubagentTool.name,
-          input: { agent: "reviewer", description: "review", prompt: "review this", ...input },
+          input: { agent: "reviewer", description: "review", prompt: "review this", background: true, ...input },
         },
       })
     // A notice is either still queued or already delivered to the parent; count both.
@@ -1095,6 +1187,688 @@ describe("SubagentTool reporting", () => {
       expect(reports).toHaveLength(1)
       expect(reports[0]?.text).toContain(`<background-result kind="subagent" sessionID="${childID}" state="error"`)
       expect(reports[0]?.text).toContain("provider exploded")
+    }),
+  )
+
+  completionIt.live("returns a synchronous child failure as the tool error without a completed notice", () =>
+    Effect.gen(function* () {
+      const fixture = yield* reportingFixture()
+      const llm = yield* TestLLM.Test
+      yield* llm.push(
+        TestLLM.failAfter(
+          new AIError({ reason: new AIError.InvalidRequest({ message: "provider exploded" }) }),
+          StreamEvent.textStart({ id: "failed" }),
+        ),
+      )
+
+      const settled = yield* fixture.call("call-sync-failing-child", {
+        background: false,
+        description: "fail sync review",
+      })
+      expect(settled).toEqual({
+        status: "error",
+        error: {
+          type: "tool.execution",
+          message: expect.stringContaining("provider exploded"),
+        },
+      })
+      expect(settled.output).toBeUndefined()
+      const child = (yield* fixture.sessions.list({ parentID: fixture.parent.id })).data[0]
+      expect(child).toBeDefined()
+      if (child) yield* fixture.sessions.wait(child.id).pipe(Effect.timeout("2 seconds"), Effect.ignore)
+      const reports = (yield* fixture.notices).filter((notice) => notice.metadata?.["source"] === "subagent")
+      expect(reports).toEqual([])
+      expect(yield* (yield* Job.Service).pendingBackground).toEqual([])
+      expect(yield* (yield* Job.Service).backgroundJobs).toEqual([])
+      expect((yield* fixture.sessions.list({ parentID: fixture.parent.id })).data).toHaveLength(1)
+    }),
+  )
+})
+
+describe("SubagentTool synchronous execution", () => {
+  const syncFixture = () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped()
+      const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+      const sessions = yield* Session.Service
+      const parent = yield* sessions.create({ location, model: parentModel })
+      yield* withSubagent(parent.location)
+      const locations = yield* LocationServiceMap.Service
+      const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+      const jobs = yield* Job.Service
+      const bus = yield* Bus.Service
+
+      const call = (id: string, input: Record<string, unknown> = {}, options?: { cancel?: Effect.Effect<void> }) =>
+        executeTool(registry, {
+          sessionID: parent.id,
+          ...toolIdentity,
+          ...(options?.cancel === undefined ? {} : { cancel: options.cancel }),
+          call: {
+            type: "tool-call",
+            id,
+            name: SubagentTool.name,
+            input: { agent: "reviewer", description: "review", prompt: "review this", ...input },
+          },
+        })
+      return { sessions, parent, registry, jobs, bus, locations, call }
+    })
+
+  for (const background of [undefined, false] as const) {
+    completionIt.live(`waits in the call for the final answer with background ${background === undefined ? "omitted" : "false"}`, () =>
+      Effect.gen(function* () {
+        const f = yield* syncFixture()
+        const llm = yield* TestLLM.Test
+        yield* llm.push(TestLLM.text("sync final answer", "sync"))
+        const result = yield* f.call(
+          `call-sync-${background === undefined ? "omitted" : "false"}`,
+          background === undefined ? {} : { background },
+        )
+        const childID = outputSessionID(result.output)
+        expect(result).toMatchObject({
+          status: "completed",
+          output: { sessionID: childID, status: "completed", output: "sync final answer" },
+          content: [{ type: "text", text: "sync final answer" }],
+          metadata: { sessionID: childID, status: "completed" },
+        })
+        const children = (yield* f.sessions.list({ parentID: f.parent.id })).data
+        expect(children).toHaveLength(1)
+        expect(children[0]).toMatchObject({ id: childID, parentID: f.parent.id })
+        expect(
+          (yield* f.sessions.inbox(f.parent.id)).filter(
+            (item) => item.type === "synthetic" && item.payload.metadata?.source === "subagent",
+          ),
+        ).toEqual([])
+        expect(
+          (yield* f.sessions.context(f.parent.id)).filter(
+            (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
+          ),
+        ).toEqual([])
+        expect(yield* f.jobs.pendingBackground).toEqual([])
+        expect(yield* f.jobs.backgroundJobs).toEqual([])
+        expect((yield* llm.requests()).filter((request) => request.model.id === "child")).toHaveLength(1)
+      }),
+    )
+  }
+
+  completionIt.live("promotes the same foreground job and child and delivers one notice without a duplicate result", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      const admitted = yield* f.bus
+        .subscribe(SessionEvent.InboxEnqueued)
+        .pipe(
+          Stream.filter(
+            (event) =>
+              event.data.sessionID === f.parent.id &&
+              event.data.item.type === "synthetic" &&
+              event.data.item.payload.metadata?.source === "subagent",
+          ),
+          Stream.take(1),
+          Stream.runCollect,
+          Effect.forkScoped({ startImmediately: true }),
+        )
+
+      const fiber = yield* f
+        .call("call-sync-promote")
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      const children = (yield* f.sessions.list({ parentID: f.parent.id })).data
+      expect(children).toHaveLength(1)
+      const childID = children[0]!.id
+      expect(yield* f.jobs.get(childID)).toMatchObject({ id: childID, type: "subagent", status: "running" })
+
+      yield* f.sessions.background(f.parent.id)
+      const result = yield* Fiber.join(fiber).pipe(Effect.timeout("2 seconds"))
+      expect(result).toMatchObject({
+        status: "completed",
+        output: { sessionID: childID, status: "running" },
+        metadata: { sessionID: childID, status: "running" },
+      })
+      yield* gate.release
+      const admission = Array.from(yield* Fiber.join(admitted))[0]
+      expect(admission?.data.item.type).toBe("synthetic")
+
+      const notices = yield* f.sessions
+        .context(f.parent.id)
+        .pipe(
+          Effect.map((messages) =>
+            messages.flatMap((message) =>
+              message.type === "synthetic" && message.metadata?.source === "subagent" ? [message.text] : [],
+            ),
+          ),
+          Effect.repeat({
+            until: (messages) => messages.length > 0,
+            times: 200,
+            schedule: Schedule.spaced(20),
+          }),
+        )
+        .pipe(Effect.timeout("5 seconds"))
+      expect(notices).toHaveLength(1)
+      expect(notices[0]).toContain("state=\"completed\"")
+      expect(notices[0]).toContain(childText)
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+    }),
+  )
+
+  completionIt.live("promotes a running foreground child through a background tool call", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      const first = yield* f
+        .call("call-sync-tool-promote-first")
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      const childID = (yield* f.sessions.list({ parentID: f.parent.id })).data[0]!.id
+      const before = yield* f.jobs.get(childID)
+      expect(before).toMatchObject({ id: childID, type: "subagent", status: "running" })
+      expect(before?.notificationID).toBeUndefined()
+
+      const second = yield* f.call("call-sync-tool-promote-second", {
+        sessionID: childID,
+        background: true,
+        prompt: "continue from background",
+      })
+      expect(second).toMatchObject({
+        status: "completed",
+        output: { sessionID: childID, status: "running" },
+        metadata: { sessionID: childID, status: "running" },
+      })
+      expect(yield* f.jobs.get(childID)).toMatchObject({
+        id: childID,
+        type: "subagent",
+        status: "running",
+      })
+      expect((yield* f.jobs.get(childID))?.notificationID).toBeDefined()
+      const firstResult = yield* Fiber.join(first).pipe(Effect.timeout("2 seconds"))
+      expect(firstResult).toMatchObject({
+        status: "completed",
+        output: { sessionID: childID, status: "running" },
+        metadata: { sessionID: childID, status: "running" },
+      })
+
+      yield* gate.release
+      const notices = yield* f.sessions
+        .context(f.parent.id)
+        .pipe(
+          Effect.map((messages) =>
+            messages.flatMap((message) =>
+              message.type === "synthetic" && message.metadata?.source === "subagent"
+                ? [message.text]
+                : [],
+            ),
+          ),
+          Effect.repeat({
+            until: (messages) => messages.length > 0,
+            times: 200,
+            schedule: Schedule.spaced(20),
+          }),
+        )
+        .pipe(Effect.timeout("5 seconds"))
+      expect(notices.length).toBeGreaterThanOrEqual(1)
+      expect(notices.at(-1)).toContain('state="completed"')
+      expect(notices.at(-1)).toContain(childText)
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+    }),
+  )
+
+  completionIt.live("keeps a disabled sync call in the foreground and refuses its promotion", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      yield* f.sessions.setBackgroundSubagents({ sessionID: f.parent.id, enabled: false })
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      const fiber = yield* f
+        .call("call-sync-disabled-promote")
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      const childID = (yield* f.sessions.list({ parentID: f.parent.id })).data[0]!.id
+
+      yield* f.sessions.background(f.parent.id)
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+      expect(
+        (yield* f.sessions.inbox(f.parent.id)).filter((item) => item.type === "synthetic"),
+      ).toEqual([])
+      yield* gate.release
+      const result = yield* Fiber.join(fiber).pipe(Effect.timeout("2 seconds"))
+      expect(result).toMatchObject({
+        status: "completed",
+        output: { sessionID: childID, status: "completed", output: childText },
+        metadata: { sessionID: childID, status: "completed" },
+      })
+      expect(
+        (yield* f.sessions.context(f.parent.id)).filter(
+          (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+    }),
+  )
+
+  completionIt.live("shares one foreground job and result across a parallel follow-up", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      yield* llm.push(TestLLM.text("first answer", "first"), TestLLM.text("follow-up answer", "followup"))
+
+      const first = yield* f
+        .call("call-sync-first")
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      const children = (yield* f.sessions.list({ parentID: f.parent.id })).data
+      expect(children).toHaveLength(1)
+      const childID = children[0]!.id
+      expect(yield* f.jobs.get(childID)).toMatchObject({ id: childID, type: "subagent", status: "running" })
+
+      const second = yield* f
+        .call("call-sync-follow-up", { sessionID: childID, prompt: "continue this" })
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Effect.repeat(
+        f.sessions.inbox(childID).pipe(
+          Effect.map((items) => items.some((item) => item.type === "user" && item.payload.text === "continue this")),
+        ),
+        { until: (found) => found, times: 200, schedule: Schedule.spaced(20) },
+      ).pipe(Effect.timeout("2 seconds"))
+
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+      yield* gate.release
+      const results = yield* Effect.all([Fiber.join(first), Fiber.join(second)]).pipe(Effect.timeout("3 seconds"))
+      for (const result of results) {
+        expect(result).toMatchObject({
+          status: "completed",
+          output: { sessionID: childID, status: "completed", output: "follow-up answer" },
+          metadata: { sessionID: childID, status: "completed" },
+        })
+      }
+      expect(
+        (yield* f.sessions.context(childID)).flatMap((message) =>
+          message.type === "user" ? [message.text] : [],
+        ),
+      ).toEqual(["You are a subagent spawned by another session.\nreview this", "continue this"])
+      expect(
+        (yield* f.sessions.context(f.parent.id)).filter(
+          (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+      expect((yield* llm.requests()).filter((request) => request.model.id === "child")).toHaveLength(2)
+    }),
+  )
+
+  completionIt.live("rejects a permission-denied sync subagent before creating a child", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      yield* Agent.Service.use((agents) =>
+        agents.transform((editor) => {
+          editor.update(toolIdentity.agent, (agent) => {
+            agent.permissions.push({ action: SubagentTool.name, resource: "reviewer", effect: "deny" })
+          })
+        }),
+      ).pipe(Effect.provide(f.locations.get(f.parent.location)))
+
+      const result = yield* f.call("call-sync-denied")
+      expect(result.status).toBe("error")
+      if (result.status === "error") {
+        expect((result.error?.message ?? "").toLowerCase()).toContain("subagent")
+      }
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toEqual([])
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+    }),
+  )
+
+  completionIt.live("cancels before creating a child when the stop is already pending", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const cancel = yield* Deferred.make<void>()
+      yield* Deferred.succeed(cancel, undefined)
+      const result = yield* f.call("call-sync-cancel-before-start", {}, { cancel: Deferred.await(cancel) })
+      expect(result).toEqual({
+        status: "error",
+        error: { type: "tool.execution", message: "Subagent cancelled" },
+      })
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toEqual([])
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+    }),
+  )
+
+  completionIt.live("waits synchronously for a follow-up to a finished child without a notice", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const llm = yield* TestLLM.Test
+      yield* llm.push(TestLLM.text("first answer", "first"), TestLLM.text("follow-up answer", "followup"))
+      const first = yield* f.call("call-sync-finished-first")
+      const childID = outputSessionID(first.output)
+      expect(first).toMatchObject({
+        status: "completed",
+        output: { sessionID: childID, status: "completed", output: "first answer" },
+      })
+      const second = yield* f.call("call-sync-finished-follow-up", {
+        sessionID: childID,
+        prompt: "continue finished",
+      })
+      expect(second).toMatchObject({
+        status: "completed",
+        output: { sessionID: childID, status: "completed", output: "follow-up answer" },
+        content: [{ type: "text", text: "follow-up answer" }],
+        metadata: { sessionID: childID, status: "completed" },
+      })
+      expect(
+        (yield* f.sessions.context(childID)).flatMap((message) => (message.type === "user" ? [message.text] : [])),
+      ).toEqual(["You are a subagent spawned by another session.\nreview this", "continue finished"])
+      expect(
+        (yield* f.sessions.context(f.parent.id)).filter(
+          (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+      expect((yield* llm.requests()).filter((request) => request.model.id === "child")).toHaveLength(2)
+    }),
+  )
+
+  completionIt.live("cancels the foreground job when a stop interrupts the uninterruptible launch", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const entered = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      foregroundStartPause = { entered, release }
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          foregroundStartPause = undefined
+        }),
+      )
+      const fiber = yield* f
+        .call("call-sync-launch-interrupt")
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Deferred.await(entered).pipe(Effect.timeout("2 seconds"))
+
+      // Interrupting the call in the uninterruptible launch delays the stop until launch exits.
+      const interrupting = yield* Fiber.interrupt(fiber).pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Deferred.succeed(release, undefined)
+      yield* Fiber.join(interrupting).pipe(Effect.timeout("2 seconds"))
+      const exit = yield* Fiber.await(fiber)
+      expect(Exit.isFailure(exit)).toBe(true)
+      if (Exit.isFailure(exit)) expect(Cause.hasInterrupts(exit.cause)).toBe(true)
+
+      const children = (yield* f.sessions.list({ parentID: f.parent.id })).data
+      expect(children).toHaveLength(1)
+      const childID = children[0]!.id
+      expect((yield* f.jobs.get(childID))?.status).toBe("cancelled")
+      yield* f.sessions.wait(childID).pipe(Effect.timeout("2 seconds"))
+      expect(
+        (yield* f.sessions.inbox(f.parent.id)).filter(
+          (item) => item.type === "synthetic" && item.payload.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(
+        (yield* f.sessions.context(f.parent.id)).filter(
+          (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+    }),
+  )
+
+  completionIt.live("cancels the foreground child and job without notice when the tool fiber is interrupted", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      const fiber = yield* f.call("call-sync-fiber-interrupt").pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      const children = (yield* f.sessions.list({ parentID: f.parent.id })).data
+      expect(children).toHaveLength(1)
+      const childID = children[0]!.id
+      expect(yield* f.jobs.get(childID)).toMatchObject({ id: childID, type: "subagent", status: "running" })
+
+      yield* Fiber.interrupt(fiber).pipe(Effect.timeout("2 seconds"))
+      const exit = yield* Fiber.await(fiber)
+      expect(Exit.isFailure(exit)).toBe(true)
+      if (Exit.isFailure(exit)) expect(Cause.hasInterrupts(exit.cause)).toBe(true)
+      expect((yield* f.jobs.get(childID))?.status).toBe("cancelled")
+      yield* gate.release
+      yield* f.sessions.wait(childID).pipe(Effect.timeout("2 seconds"))
+
+      expect(
+        (yield* f.sessions.inbox(f.parent.id)).filter(
+          (item) => item.type === "synthetic" && item.payload.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(
+        (yield* f.sessions.context(f.parent.id)).filter(
+          (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+      expect((yield* llm.requests()).filter((request) => request.model.id === "child")).toHaveLength(1)
+    }),
+  )
+
+  completionIt.live("stops the child without orphan or notice when the call is cancelled while waiting", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      const cancel = yield* Deferred.make<void>()
+      const fiber = yield* f
+        .call("call-sync-cancel-wait", {}, { cancel: Deferred.await(cancel) })
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      const childID = (yield* f.sessions.list({ parentID: f.parent.id })).data[0]!.id
+
+      yield* Deferred.succeed(cancel, undefined)
+      const result = yield* Fiber.join(fiber).pipe(Effect.timeout("2 seconds"))
+      expect(result).toEqual({
+        status: "error",
+        error: { type: "tool.execution", message: "Subagent cancelled" },
+      })
+      yield* gate.release
+      yield* f.sessions.wait(childID).pipe(Effect.timeout("2 seconds"), Effect.ignore)
+      expect(
+        (yield* f.sessions.inbox(f.parent.id)).filter(
+          (item) => item.type === "synthetic" && item.payload.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(
+        (yield* f.sessions.context(f.parent.id)).filter(
+          (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+      expect((yield* f.jobs.get(childID))?.status).toBe("cancelled")
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+    }),
+  )
+
+  completionIt.live("keeps the foreground job and child claim when the owning call scope closes for teardown", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const llm = yield* TestLLM.Test
+      const store = yield* SessionStore.Service
+      const gate = yield* llm.gate()
+      const toolScope = yield* Scope.make()
+      const fiber = yield* f
+        .call("call-sync-teardown-scope")
+        .pipe(
+          Effect.provideService(Scope.Scope, toolScope),
+          Effect.forkIn(toolScope, { startImmediately: true }),
+        )
+      yield* gate.started
+      const childID = (yield* f.sessions.list({ parentID: f.parent.id })).data[0]!.id
+      expect(yield* f.jobs.get(childID)).toMatchObject({ id: childID, type: "subagent", status: "running" })
+      expect(yield* store.listSuspended()).toContain(childID)
+
+      // Closing the scope that owns the call first mirrors SessionExecution closing before the Job registry.
+      yield* Scope.close(toolScope, Exit.void).pipe(Effect.timeout("2 seconds"))
+      const exit = yield* Fiber.await(fiber)
+      expect(Exit.isFailure(exit)).toBe(true)
+      if (Exit.isFailure(exit)) expect(Cause.hasInterrupts(exit.cause)).toBe(true)
+
+      // Teardown is not a caller cancellation: the same job stays live and the child's durable claim survives.
+      expect((yield* f.jobs.get(childID))?.status).toBe("running")
+      expect(yield* store.listSuspended()).toContain(childID)
+      expect(yield* f.jobs.isCancelled(childID)).toBe(false)
+
+      yield* gate.release
+      yield* f.sessions.wait(childID).pipe(Effect.timeout("2 seconds"))
+      expect((yield* f.jobs.get(childID))?.status).toBe("completed")
+      expect(yield* store.listSuspended()).not.toContain(childID)
+      expect(
+        (yield* f.sessions.inbox(f.parent.id)).filter(
+          (item) => item.type === "synthetic" && item.payload.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+      expect((yield* llm.requests()).filter((request) => request.model.id === "child")).toHaveLength(1)
+    }),
+  )
+
+  completionIt.live("does not cancel a foreground job that was promoted before the call cleanup", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      const fiber = yield* f
+        .call("call-sync-promoted-cleanup")
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      const childID = (yield* f.sessions.list({ parentID: f.parent.id })).data[0]!.id
+
+      // A concurrent promotion claims the same foreground job before the call cleanup runs.
+      const promoted = yield* f.jobs.background(childID)
+      expect(promoted).toMatchObject({ id: childID, status: "running" })
+      expect(promoted?.notificationID).toBeDefined()
+
+      yield* f.jobs.cancelForegroundSubagent(childID)
+      expect((yield* f.jobs.get(childID))?.status).toBe("running")
+      expect(yield* f.jobs.isCancelled(childID)).toBe(false)
+
+      const result = yield* Fiber.join(fiber).pipe(Effect.timeout("2 seconds"))
+      expect(result).toMatchObject({
+        status: "completed",
+        output: { sessionID: childID, status: "running" },
+        metadata: { sessionID: childID, status: "running" },
+      })
+      yield* gate.release
+      yield* f.sessions.wait(childID).pipe(Effect.timeout("2 seconds"))
+      yield* f.sessions.wait(f.parent.id).pipe(Effect.timeout("2 seconds"))
+      const notices = (yield* f.sessions.context(f.parent.id)).flatMap((message) =>
+        message.type === "synthetic" && message.metadata?.source === "subagent"
+          ? [{ text: message.text, metadata: message.metadata }]
+          : [],
+      )
+      expect(notices).toHaveLength(1)
+      expect(notices[0]?.text).toContain("state=\"completed\"")
+      expect(notices[0]?.text).toContain(childText)
+      expect(notices[0]?.text).not.toContain("state=\"cancelled\"")
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+    }),
+  )
+
+  completionIt.live("rejects a background follow-up when disabled and keeps its sync follow-up in the foreground", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const llm = yield* TestLLM.Test
+      yield* llm.push(TestLLM.text("first answer", "first"), TestLLM.text("disabled follow answer", "follow"))
+      const first = yield* f.call("call-disabled-follow-first", { background: false })
+      const childID = outputSessionID(first.output)
+      expect(first).toMatchObject({
+        status: "completed",
+        output: { sessionID: childID, status: "completed", output: "first answer" },
+      })
+
+      yield* f.sessions.setBackgroundSubagents({ sessionID: f.parent.id, enabled: false })
+      const denied = yield* f.call("call-disabled-follow-background", {
+        sessionID: childID,
+        background: true,
+        prompt: "must not run in background",
+      })
+      expect(denied).toEqual({
+        status: "error",
+        error: { type: "tool.execution", message: "Background subagents are disabled for this session" },
+      })
+      expect(
+        (yield* f.sessions.context(childID)).flatMap((message) =>
+          message.type === "user" ? [message.text] : [],
+        ),
+      ).toEqual(["You are a subagent spawned by another session.\nreview this"])
+      expect((yield* llm.requests()).filter((request) => request.model.id === "child")).toHaveLength(1)
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+
+      const sync = yield* f.call("call-disabled-follow-sync", {
+        sessionID: childID,
+        background: false,
+        prompt: "continue in foreground",
+      })
+      expect(sync).toMatchObject({
+        status: "completed",
+        output: { sessionID: childID, status: "completed", output: "disabled follow answer" },
+        metadata: { sessionID: childID, status: "completed" },
+      })
+      expect(
+        (yield* f.sessions.context(childID)).flatMap((message) =>
+          message.type === "user" ? [message.text] : [],
+        ),
+      ).toEqual(["You are a subagent spawned by another session.\nreview this", "continue in foreground"])
+      expect(
+        (yield* f.sessions.context(f.parent.id)).filter(
+          (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+      expect((yield* llm.requests()).filter((request) => request.model.id === "child")).toHaveLength(2)
+    }),
+  )
+
+  completionIt.live("refuses promotion after a foreground job's result was claimed inline", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture()
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      const fiber = yield* f.call("call-sync-claim-first").pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      const childID = (yield* f.sessions.list({ parentID: f.parent.id })).data[0]!.id
+
+      expect(yield* f.jobs.claimForegroundSubagent(childID)).toBe(true)
+      expect(yield* f.jobs.background(childID)).toBeUndefined()
+      yield* f.sessions.background(f.parent.id)
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+      expect(yield* f.jobs.get(childID)).toMatchObject({ id: childID, type: "subagent", status: "running" })
+      expect((yield* f.jobs.get(childID))?.notificationID).toBeUndefined()
+
+      yield* gate.release
+      const result = yield* Fiber.join(fiber).pipe(Effect.timeout("2 seconds"))
+      expect(result).toMatchObject({
+        status: "completed",
+        output: { sessionID: childID, status: "completed", output: childText },
+        metadata: { sessionID: childID, status: "completed" },
+      })
+      expect(
+        (yield* f.sessions.context(f.parent.id)).filter(
+          (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
+        ),
+      ).toEqual([])
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+      expect((yield* llm.requests()).filter((request) => request.model.id === "child")).toHaveLength(1)
     }),
   )
 })
@@ -1204,7 +1978,7 @@ describe("SubagentJob cancellation", () => {
               type: "tool-call",
               id: "call-sub-persistent",
               name: SubagentTool.name,
-              input: { agent: "fallback", description: "sub from persistent", prompt: "review" },
+              input: { agent: "fallback", description: "sub from persistent", prompt: "review", background: true },
             },
           })
           const persistentChild = yield* sessions.get(outputSessionID(fromPersistent.metadata))
@@ -1224,7 +1998,7 @@ describe("SubagentJob cancellation", () => {
               type: "tool-call",
               id: "call-sub-high",
               name: SubagentTool.name,
-              input: { agent: "fallback", description: "sub from high", prompt: "review" },
+              input: { agent: "fallback", description: "sub from high", prompt: "review", background: true },
             },
           })
           const highChild = yield* sessions.get(outputSessionID(fromHigh.metadata))

@@ -264,6 +264,12 @@ export const make = (deps: Deps) => {
     yield* Effect.gen(function* () {
       const jobState = yield* deps.jobs.prepareSubagentReport(sessionID, record.boundGeneration)
       if (options.stopTree) yield* options.stopTree
+      // A live foreground subagent's joined turn completes inline in its tool call, not as a notice.
+      if (yield* deps.jobs.claimForegroundSubagent(sessionID)) {
+        held.delete(sessionID)
+        yield* deps.jobs.unhold(sessionID)
+        return
+      }
       const child = yield* deps.store.get(sessionID)
       const parent = child?.parentID ? yield* deps.store.get(child.parentID) : undefined
       if (
@@ -412,12 +418,26 @@ export const make = (deps: Deps) => {
     // With subagent_join observed off during the drain, mark the Job settling before reading the
     // Session or touching its Location, matching the flag-off path exactly.
     const flagOffAtDrain = observedJoin === false
+    // Claiming a foreground subagent's terminal result is atomic with promotion: whichever of the
+    // claim and the promotion reaches the job first decides inline delivery versus a background notice.
+    if (flagOffAtDrain && (yield* deps.jobs.claimForegroundSubagent(sessionID))) {
+      if (priorHeld) {
+        held.delete(sessionID)
+        yield* deps.jobs.unhold(sessionID)
+      }
+      return {
+        mode: "none" as const,
+        commit: () => deps.store.release(sessionID, period?.startedSeq),
+        deliver: Effect.void,
+      }
+    }
     const earlyJobState = flagOffAtDrain
       ? yield* deps.jobs.prepareSubagentReport(sessionID, period?.boundGeneration)
       : undefined
     const initial = yield* deps.store.get(sessionID)
     const marker = initial ? CodeModeAgents.sessionMarker(sessionID, initial.metadata) : undefined
-    const liveJob = flagOffAtDrain ? false : (yield* deps.jobs.get(sessionID))?.status === "running"
+    const live = flagOffAtDrain ? undefined : yield* deps.jobs.get(sessionID)
+    const liveJob = live?.status === "running"
     const reportEligible =
       initial?.parentID !== undefined &&
       !Automation.isRunSession(sessionID) &&
@@ -485,11 +505,23 @@ export const make = (deps: Deps) => {
         }
       }
       if (heldNow) {
+        const heldJob = liveJob ? yield* deps.jobs.get(sessionID) : undefined
         return {
-          mode: liveJob ? ("background" as const) : ("none" as const),
+          mode: heldJob?.notificationID !== undefined ? ("background" as const) : ("none" as const),
           commit: () => deps.store.release(sessionID, period?.startedSeq),
           deliver: Effect.void,
         }
+      }
+    }
+    if (!flagOffAtDrain && (yield* deps.jobs.claimForegroundSubagent(sessionID))) {
+      if (priorHeld) {
+        held.delete(sessionID)
+        yield* deps.jobs.unhold(sessionID)
+      }
+      return {
+        mode: "none" as const,
+        commit: () => deps.store.release(sessionID, period?.startedSeq),
+        deliver: Effect.void,
       }
     }
     const cursor = priorHeld ? priorHeld.startedSeq : (savedAfterSeq ?? period?.startedSeq)

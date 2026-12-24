@@ -1946,6 +1946,7 @@ describe("Code Mode scripts across a graceful restart", () => {
                 agent: "general",
                 description: "slow grandchild",
                 prompt: "Run the slow grandchild",
+                background: true,
               })
             if (childTurns === 2) return TestLLM.text("child interim", "child-interim")
             return TestLLM.text("child final", "child-final")
