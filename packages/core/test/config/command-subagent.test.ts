@@ -1,9 +1,12 @@
 import { describe, expect } from "bun:test"
 import path from "path"
-import { Effect, Exit, Layer } from "effect"
+import { Effect, Exit, Fiber, Layer, Schedule } from "effect"
 import { ChatCompletions } from "@opencode/ai/apis"
 import { TestLLM } from "@opencode/ai/testing"
 import { Agent } from "@opencode/core/agent"
+import { CodeModeAgents } from "@opencode/core/codemode/agents"
+import { Job } from "@opencode/core/job"
+import { SubagentChild } from "@opencode/core/subagent-child"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNodePlatform } from "@opencode/core/effect/app-node-platform"
 import { Watcher } from "@opencode/core/filesystem/watcher"
@@ -26,7 +29,7 @@ const llmLayer = TestLLM.layer({ fallback: TestLLM.text("Review complete", "revi
 const it = testEffect(
   Layer.merge(
     llmLayer,
-    AppNodeBuilder.build(LayerNode.group([Session.node, LocationServiceMap.node]), [
+    AppNodeBuilder.build(LayerNode.group([Session.node, Job.node, LocationServiceMap.node]), [
       Global.node.replace(tempGlobalLayer),
       offlineModels,
       Watcher.node.replace(Watcher.configured({ enabled: false })),
@@ -96,6 +99,11 @@ describe("command subagents", () => {
         const child = children[0]
         if (!child) return yield* Effect.die("Expected a child session")
         expect(child).toMatchObject({ agent: fixture.agent, model: { id: fixture.model }, title: "Review code" })
+        expect(SubagentChild.sessionMarker(child)).toEqual({
+          childID: child.id,
+          parentID: parent.id,
+          admitted: true,
+        })
         expect(yield* sessions.get(parent.id)).toMatchObject({ agent: "build", model: parentModel })
         expect(yield* sessions.context(parent.id)).toEqual([])
         expect(yield* llm.requests()).toHaveLength(1)
@@ -111,6 +119,134 @@ describe("command subagents", () => {
       }),
     )
   }
+
+  it.live("disables command subagents with concurrency 0 before creating a child", () =>
+    Effect.gen(function* () {
+      const parent = yield* project({ subagent: true, agent: "build" }, "json", { subagent_concurrency: 0 })
+      const sessions = yield* Session.Service
+      const jobs = yield* Job.Service
+      const result = yield* Effect.exit(
+        sessions.command({ sessionID: parent.id, command: "review", text: "changes" }),
+      )
+      expect(Exit.isFailure(result)).toBe(true)
+      if (Exit.isFailure(result)) expect(String(result.cause)).toContain("Subagent concurrency limit reached (0).")
+      expect((yield* sessions.list({ parentID: parent.id })).data).toEqual([])
+      expect(yield* sessions.context(parent.id)).toEqual([])
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  it.live("refuses a command subagent at the parent limit before creating a child and releases on completion", () =>
+    Effect.gen(function* () {
+      const parent = yield* project({ subagent: true, agent: "build" }, "json", {
+        subagent_concurrency: 1,
+        subagent_over_limit: "fail",
+      })
+      const sessions = yield* Session.Service
+      const jobs = yield* Job.Service
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+
+      yield* sessions.command({ sessionID: parent.id, command: "review", text: "changes" })
+      yield* gate.started
+      const children = (yield* sessions.list({ parentID: parent.id })).data
+      expect(children).toHaveLength(1)
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 1, waiting: 0 })
+
+      const blocked = yield* Effect.exit(
+        sessions.command({ sessionID: parent.id, command: "review", text: "second" }),
+      )
+      expect(Exit.isFailure(blocked)).toBe(true)
+      if (Exit.isFailure(blocked)) expect(String(blocked.cause)).toContain("Subagent concurrency limit reached (1).")
+      expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(1)
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 1, waiting: 0 })
+
+      yield* gate.release
+      yield* llm.wait(2)
+      yield* sessions.wait(parent.id)
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  it.live("queues a command subagent while the parent pool is full and runs it after a slot frees", () =>
+    Effect.gen(function* () {
+      const parent = yield* project({ subagent: true, agent: "build" }, "json", {
+        subagent_concurrency: 1,
+        subagent_over_limit: "wait",
+      })
+      const sessions = yield* Session.Service
+      const jobs = yield* Job.Service
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      yield* llm.push(TestLLM.text("first done", "first"), TestLLM.text("second done", "second"))
+
+      yield* sessions.command({ sessionID: parent.id, command: "review", text: "first" })
+      yield* gate.started
+      expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(1)
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 1, waiting: 0 })
+
+      const queued = yield* sessions
+        .command({ sessionID: parent.id, command: "review", text: "second" })
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Effect.repeat(
+        jobs.subagentSlots(parent.id).pipe(Effect.map((stats) => stats.active === 1 && stats.waiting === 1)),
+        { until: (waiting) => waiting, times: 200, schedule: Schedule.spaced(10) },
+      ).pipe(Effect.timeout("2 seconds"))
+      expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(1)
+
+      yield* gate.release
+      yield* Fiber.await(queued).pipe(Effect.timeout("3 seconds"))
+      expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(2)
+      yield* Effect.repeat(
+        jobs.subagentSlots(parent.id).pipe(Effect.map((stats) => stats.active === 0 && stats.waiting === 0)),
+        { until: (ready) => ready, times: 300, schedule: Schedule.spaced(10) },
+      ).pipe(Effect.timeout("3 seconds"))
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  it.live("cancels a queued command subagent when its parent closes before creating a child", () =>
+    Effect.gen(function* () {
+      const parent = yield* project({ subagent: true, agent: "build" }, "json", {
+        subagent_concurrency: 1,
+        subagent_over_limit: "wait",
+      })
+      const sessions = yield* Session.Service
+      const jobs = yield* Job.Service
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+
+      yield* sessions.command({ sessionID: parent.id, command: "review", text: "first" })
+      yield* gate.started
+      const queued = yield* sessions
+        .command({ sessionID: parent.id, command: "review", text: "second" })
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Effect.repeat(
+        jobs.subagentSlots(parent.id).pipe(Effect.map((stats) => stats.active === 1 && stats.waiting === 1)),
+        { until: (waiting) => waiting, times: 200, schedule: Schedule.spaced(10) },
+      ).pipe(Effect.timeout("2 seconds"))
+      expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(1)
+
+      const current = yield* sessions.get(parent.id)
+      yield* sessions.setMetadata({
+        sessionID: parent.id,
+        metadata: CodeModeAgents.closedMetadata(parent.id, current.metadata),
+      })
+      const queuedExit = yield* Fiber.await(queued).pipe(Effect.timeout("2 seconds"))
+      expect(Exit.isFailure(queuedExit)).toBe(true)
+      if (Exit.isFailure(queuedExit))
+        expect(String(queuedExit.cause)).toContain("Subagent cancelled while waiting for a concurrency slot.")
+      expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(1)
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 1, waiting: 0 })
+
+      yield* gate.release
+      yield* Effect.repeat(
+        jobs.subagentSlots(parent.id).pipe(Effect.map((stats) => stats.active === 0 && stats.waiting === 0)),
+        { until: (ready) => ready, times: 300, schedule: Schedule.spaced(10) },
+      ).pipe(Effect.timeout("3 seconds"))
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
 
   it.live("subagent: false overrides subagent mode and the legacy alias", () =>
     Effect.gen(function* () {
@@ -133,6 +269,7 @@ describe("command subagents", () => {
 function project(
   command: { agent?: string; model?: string; subagent?: boolean; subtask?: boolean },
   format: "json" | "markdown",
+  experimental?: Record<string, unknown>,
 ) {
   return Effect.gen(function* () {
     const tmp = yield* tmpdirScoped()
@@ -143,6 +280,7 @@ function project(
         JSON.stringify(
           withBackgroundSubagents({
             agents: { reviewer: { mode: "subagent", model: "test/child" } },
+            ...(experimental === undefined ? {} : { experimental }),
             ...(format === "markdown" ? {} : { commands: { review: definition } }),
           }),
         ),

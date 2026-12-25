@@ -2,6 +2,7 @@ import { DateTime, Schema } from "effect"
 import { Model } from "@opencode/schema/model"
 import { Provider } from "@opencode/schema/provider"
 import { AbsolutePath, RelativePath } from "../schema.js"
+import { SubagentChild } from "../subagent-child.js"
 import { SessionCwdStore } from "./cwd-store.js"
 import { SessionSchema } from "./schema.js"
 import type { SessionTable } from "./sql.js"
@@ -11,7 +12,9 @@ import { Money } from "@opencode/schema/money"
 const decodeRevert = Schema.decodeUnknownSync(PersistedRevert)
 
 export function fromRow(row: typeof SessionTable.$inferSelect): SessionSchema.Info {
-  return SessionSchema.Info.make({
+  const stored = SessionCwdStore.readStored(row.metadata)
+  const child = SubagentChild.readStored(stored.metadata)
+  const info = SessionSchema.Info.make({
     id: row.id,
     projectID: row.project_id,
     title: row.title ?? undefined,
@@ -46,7 +49,7 @@ export function fromRow(row: typeof SessionTable.$inferSelect): SessionSchema.In
       workspaceID: row.workspace_id ?? undefined,
     },
     subpath: row.path ? RelativePath.make(row.path) : undefined,
-    metadata: SessionCwdStore.readStored(row.metadata).metadata,
+    metadata: child.metadata,
     permissions: row.permission ?? undefined,
     revert: row.revert ? decodeRevert(row.revert) : undefined,
     outcome: row.idle_outcome ?? undefined,
@@ -59,4 +62,5 @@ export function fromRow(row: typeof SessionTable.$inferSelect): SessionSchema.In
       archived: row.time_archived === null ? undefined : DateTime.makeUnsafe(row.time_archived),
     },
   })
+  return SubagentChild.attachMarker(info, child.marker)
 }

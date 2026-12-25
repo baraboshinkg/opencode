@@ -14898,6 +14898,13 @@ impl ConfigEntryDocumentInfoExperimentalImageGenerate {
     }
 }
 
+literal_enum! {
+ConfigEntryDocumentInfoExperimentalSubagentOverLimit {
+    Fail => "fail",
+    Wait => "wait",
+}
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum ConfigEntryDocumentInfoExperimentalLocationIdleTimeout {
@@ -15028,6 +15035,10 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub image_generate: Option<ConfigEntryDocumentInfoExperimentalImageGenerate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent_depth: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_concurrency: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_over_limit: Option<ConfigEntryDocumentInfoExperimentalSubagentOverLimit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background_subagents: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

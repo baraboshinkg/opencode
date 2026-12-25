@@ -66,7 +66,16 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
         "Settings for the generate_image tool, which is offered while a connected provider has an image model.",
     }),
   subagent_depth: NonNegativeInt.pipe(optional).annotate({
-    description: "Maximum subagent nesting depth. Defaults to 2.",
+    description:
+      "Maximum subagent nesting depth. Defaults to 1 (taskfix); a legacy top-level subagent_depth is combined into this setting, with this native value winning when both set it.",
+  }),
+  subagent_concurrency: Schema.Int.check(Schema.isGreaterThanOrEqualTo(-1)).pipe(optional).annotate({
+    description:
+      "Maximum active direct subagents per parent session, shared by synchronous and background calls. -1 or omitted is unlimited, 0 disables the subagent tool and Code Mode agent()/agent.start(), and a positive integer allows that many active children per parent. Project config overrides global per key.",
+  }),
+  subagent_over_limit: Schema.Literals(["fail", "wait"]).pipe(optional).annotate({
+    description:
+      'When all subagent slots for a parent are busy: "fail" rejects the call before starting a child (default), while "wait" queues the call in memory until a slot frees. Project config overrides global per key.',
   }),
   background_subagents: Schema.Boolean.pipe(optional).annotate({
     description:

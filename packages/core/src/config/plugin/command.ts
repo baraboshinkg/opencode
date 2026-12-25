@@ -5,15 +5,19 @@ import type { Entry } from "@opencode/schema/config"
 import { ConfigCommand } from "@opencode/schema/config/command"
 import { AppProcess } from "@opencode/util/process"
 import path from "path"
-import { Effect, Result, SchemaIssue, SchemaParser } from "effect"
+import { Effect, Exit, Result, SchemaIssue, SchemaParser } from "effect"
 import { ChildProcess } from "effect/process"
 import { Agent } from "../../agent.js"
 import { BackgroundSubagents } from "../../background-subagents.js"
+import { Bus } from "../../bus.js"
 import { Command } from "../../command.js"
 import { Config } from "../../config.js"
+import { Job } from "../../job.js"
 import { Location } from "../../location.js"
 import { Session } from "../../session.js"
+import { SessionSchema } from "../../session/schema.js"
 import { SubagentJob } from "../../session/subagent-job.js"
+import { SubagentAdmission } from "../../subagent-admission.js"
 import { ShellSelect } from "../../shell/select.js"
 import { FSUtil } from "@opencode/util/fs-util"
 import { ConfigMarkdown } from "../markdown.js"
@@ -38,6 +42,8 @@ export const Plugin = define({
     const shell = yield* ShellSelect.Service
     const sessions = yield* Session.Service
     const agents = yield* Agent.Service
+    const jobs = yield* Job.Service
+    const bus = yield* Bus.Service
     const subagents = yield* SubagentJob.Service
     const load = Effect.fn("ConfigCommandPlugin.load")(function* () {
       return yield* Effect.forEach(yield* config.entries(), loadEntry).pipe(Effect.map((documents) => documents.flat()))
@@ -81,35 +87,66 @@ export const Plugin = define({
                   if (!policy.enabled)
                     return yield* Effect.fail(new Error(BackgroundSubagents.disabledMessage(parent.metadata)))
                 }
+                if (parent !== undefined) {
+                  const selected = yield* agents.select(agent ?? parent.agent)
+                  const childID = SessionSchema.ID.create()
+                  const lease = yield* jobs
+                    .admitSubagent({
+                      parentID: parent.id,
+                      childID,
+                      limits: SubagentAdmission.limits(config),
+                      cancel: SubagentAdmission.cancelSignal(undefined, bus, parent.id),
+                      closed: SubagentAdmission.parentClosed(sessions, parent.id),
+                      refresh: SubagentAdmission.refresh(config, bus),
+                    })
+                    .pipe(Effect.mapError((error) => new Error(error.message)))
+                  let handedOff = false
+                  yield* Effect.gen(function* () {
+                    const text = yield* evaluateTemplate(command.template, input.prompt.text, {
+                      location,
+                      processes,
+                      shell,
+                    })
+                    yield* Effect.uninterruptible(
+                      Effect.gen(function* () {
+                        const child = yield* sessions.create({
+                          id: childID,
+                          parentID: parent.id,
+                          title: command.description ?? name,
+                          agent: selected.id,
+                          model: model ?? selected.info?.model ?? parent.model,
+                          metadata: parent.metadata,
+                          admitted: true,
+                        })
+                        yield* sessions.prompt({
+                          ...input.prompt,
+                          sessionID: child.id,
+                          text: ["You are a subagent spawned by another session.", text].join("\n"),
+                          resume: false,
+                        })
+                        const recovery = {
+                          kind: "subagent" as const,
+                          parentSessionID: parent.id,
+                          childSessionID: child.id,
+                          agent: selected.id,
+                          description: command.description ?? name,
+                        }
+                        yield* subagents.start(recovery)
+                        handedOff = true
+                      }),
+                    )
+                  }).pipe(
+                    Effect.onExit((exit) =>
+                      Exit.isFailure(exit) && !handedOff ? lease.release.pipe(Effect.ignoreCause) : Effect.void,
+                    ),
+                  )
+                  return
+                }
                 const text = yield* evaluateTemplate(command.template, input.prompt.text, {
                   location,
                   processes,
                   shell,
                 })
-                if (parent !== undefined) {
-                  const selected = yield* agents.select(agent ?? parent.agent)
-                  const child = yield* sessions.create({
-                    parentID: parent.id,
-                    title: command.description ?? name,
-                    agent: selected.id,
-                    model: model ?? selected.info?.model ?? parent.model,
-                  })
-                  yield* sessions.prompt({
-                    ...input.prompt,
-                    sessionID: child.id,
-                    text: ["You are a subagent spawned by another session.", text].join("\n"),
-                    resume: false,
-                  })
-                  const recovery = {
-                    kind: "subagent" as const,
-                    parentSessionID: parent.id,
-                    childSessionID: child.id,
-                    agent: selected.id,
-                    description: command.description ?? name,
-                  }
-                  yield* subagents.start(recovery)
-                  return
-                }
                 if (agent !== undefined) {
                   const session = yield* ctx.session.get({ sessionID: input.sessionID })
                   if (session.agent !== agent) yield* ctx.session.switchAgent({ sessionID: input.sessionID, agent })

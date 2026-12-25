@@ -4,7 +4,9 @@ import { Agent } from "@opencode/core/agent"
 import { Bus } from "@opencode/core/bus"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Database } from "@opencode/core/database/database"
+import { Environments } from "@opencode/core/environments"
 import { Flag } from "@opencode/core/flag"
+import { Location } from "@opencode/core/location"
 import { Instance } from "@opencode/core/instance/service"
 import { Job } from "@opencode/core/job"
 import { JobTable } from "@opencode/core/job/sql"
@@ -29,15 +31,19 @@ import { SessionRestart } from "@opencode/core/session/execution/restart"
 import { SessionInbox } from "@opencode/core/session/inbox"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionRunner } from "@opencode/core/session/runner/index"
+import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { SessionSchema } from "@opencode/core/session/schema"
 import { SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
 import { SessionStore } from "@opencode/core/session/store"
+import { SubagentChild } from "@opencode/core/subagent-child"
 import { Tool } from "@opencode/core/tool"
 import { ToolOutput } from "@opencode/core/tool-output"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Context, DateTime, Deferred, Effect, Exit, Layer, Option, Schema, Scope } from "effect"
 import { eq } from "drizzle-orm"
 import { testEffect } from "./lib/effect"
+import { promptLocationNode } from "./fixture/prompt-location"
+import { globalProjectNode } from "./lib/project"
 
 const it = testEffect(
   AppNodeBuilder.build(
@@ -55,6 +61,34 @@ const it = testEffect(
   ),
 )
 
+// Session creation needs the project/location fixtures and an unreachable environment so virtual directories
+// never fail the folder check.
+const sessionIt = testEffect(
+  AppNodeBuilder.build(
+    LayerNode.group([
+      Database.node,
+      Bus.node,
+      SessionStore.node,
+      SessionInbox.node,
+      Job.node,
+      KV.node,
+      CodeModeRepl.node,
+      CodeModeSnapshotFile.node,
+      Session.node,
+    ]),
+    [
+      Project.node.replace(globalProjectNode),
+      LocationServiceMap.node.replace(promptLocationNode),
+      SessionExecution.node.replace(SessionExecution.noopLayer),
+      Environments.node.replace(
+        Layer.mock(Environments.Service, { availability: () => Effect.succeed({ _tag: "Cold" }) }),
+      ),
+    ],
+  ),
+)
+
+const location = Location.Ref.make({ directory: AbsolutePath.make("/project") })
+
 type SessionID = SessionSchema.ID
 
 const sessionID = (value: string) => SessionSchema.ID.make(value)
@@ -63,7 +97,7 @@ const encodeMessage = Schema.encodeSync(SessionMessage.Info)
 describe("subagent_join held subagent restart recovery", () => {
   const buildRestart = (
     scope: Scope.Closeable,
-    drain: (input: Parameters<SessionRunner.Interface["drain"]>[0]) => Effect.Effect<void>,
+    drain: (input: Parameters<SessionRunner.Interface["drain"]>[0]) => Effect.Effect<void, SessionRunner.RunError>,
     drains: SessionID[] = [],
     flagOverrides = "subagent_join",
     resumeScript?: Effect.Effect<Tool.NormalizedResult, Tool.Error>,
@@ -556,6 +590,564 @@ describe("subagent_join held subagent restart recovery", () => {
         if (Option.isSome(started)) expect(started.value).toContain(grandchild)
         yield* Deferred.succeed(release, undefined)
       }),
+  )
+
+  it.effect("counts a restored foreground sync subagent child before admission and releases its slot on settle", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const jobs = yield* Job.Service
+      const store = yield* SessionStore.Service
+      const parent = sessionID("ses_restart_sync_slot_parent")
+      const child = sessionID("ses_restart_sync_slot_child")
+      yield* seedSessions(database, [parent], { time_suspended: Date.now() })
+      yield* seedSessions(database, [child], { parent_id: parent, agent: "general", time_suspended: Date.now() })
+      const entered = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const drains: SessionID[] = []
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const context = yield* buildRestart(
+        scope,
+        ({ sessionID: id }) =>
+          id === child
+            ? Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)))
+            : Effect.void,
+        drains,
+        "full_codemode",
+      )
+      const execution = Context.get(context, SessionExecution.Service)
+      yield* Context.get(context, SessionRestart.Service).resumeSuspendedSessions
+      const started = yield* Deferred.await(entered).pipe(Effect.timeoutOption("3 seconds"))
+      expect(Option.isSome(started)).toBe(true)
+      expect(drains).toContain(child)
+      expect(yield* store.listSuspended()).toContain(child)
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 1, waiting: 0 })
+      const limited = { concurrency: 1, overLimit: "fail" as const }
+      expect(
+        yield* Effect.flip(
+          jobs.admitSubagent({
+            parentID: parent,
+            childID: "new_child_while_sync_restored",
+            limits: Effect.succeed(limited),
+          }),
+        ),
+      ).toMatchObject({ reason: "limit", limit: 1 })
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 1, waiting: 0 })
+
+      yield* Deferred.succeed(release, undefined)
+      yield* execution.awaitIdle(child)
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+      // Release is exactly once: another release is a no-op and a new admission now succeeds.
+      yield* jobs.releaseSubagentSlot(child)
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+      const admitted = yield* jobs.admitSubagent({
+        parentID: parent,
+        childID: "after_sync_settled",
+        limits: Effect.succeed(limited),
+      })
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 1, waiting: 0 })
+      yield* admitted.release
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  it.effect("releases a restored foreground sync subagent slot on child interruption", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const jobs = yield* Job.Service
+      const parent = sessionID("ses_restart_sync_cancel_parent")
+      const child = sessionID("ses_restart_sync_cancel_child")
+      yield* seedSessions(database, [parent], { time_suspended: Date.now() })
+      yield* seedSessions(database, [child], { parent_id: parent, agent: "general", time_suspended: Date.now() })
+      const entered = yield* Deferred.make<void>()
+      const hold = yield* Deferred.make<void>()
+      const drains: SessionID[] = []
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const context = yield* buildRestart(
+        scope,
+        ({ sessionID: id }) =>
+          id === child
+            ? Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(hold)))
+            : Effect.void,
+        drains,
+        "full_codemode",
+      )
+      const execution = Context.get(context, SessionExecution.Service)
+      yield* Context.get(context, SessionRestart.Service).resumeSuspendedSessions
+      const started = yield* Deferred.await(entered).pipe(Effect.timeoutOption("3 seconds"))
+      expect(Option.isSome(started)).toBe(true)
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 1, waiting: 0 })
+      expect(yield* execution.interrupt(child)).toBe(true)
+      yield* execution.awaitIdle(child).pipe(Effect.timeoutOption("3 seconds"))
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+      yield* jobs.releaseSubagentSlot(child)
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  it.effect("releases a restored foreground sync subagent slot when its child fails", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const jobs = yield* Job.Service
+      const parent = sessionID("ses_restart_sync_fail_parent")
+      const child = sessionID("ses_restart_sync_fail_child")
+      yield* seedSessions(database, [parent], { time_suspended: Date.now() })
+      yield* seedSessions(database, [child], { parent_id: parent, agent: "general", time_suspended: Date.now() })
+      const entered = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const drains: SessionID[] = []
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const context = yield* buildRestart(
+        scope,
+        ({ sessionID: id }) =>
+          id === child
+            ? Deferred.succeed(entered, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.andThen(Effect.fail(new SessionRunnerModel.ModelNotSelectedError({ sessionID: child }))),
+              )
+            : Effect.void,
+        drains,
+        "full_codemode",
+      )
+      const execution = Context.get(context, SessionExecution.Service)
+      yield* Context.get(context, SessionRestart.Service).resumeSuspendedSessions
+      const started = yield* Deferred.await(entered).pipe(Effect.timeoutOption("3 seconds"))
+      expect(Option.isSome(started)).toBe(true)
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 1, waiting: 0 })
+      yield* Deferred.succeed(release, undefined)
+      yield* execution.awaitIdle(child).pipe(Effect.timeoutOption("3 seconds"))
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+      yield* jobs.releaseSubagentSlot(child)
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  it.effect("counts restored running subagent rows before a flag-off resumed Code Mode script admits", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const bus = yield* Bus.Service
+      const jobs = yield* Job.Service
+      const parent = sessionID("ses_restart_flagoff_slot_parent")
+      const child = sessionID("ses_restart_flagoff_slot_child")
+      const runID = "cm_restart_flagoff_slot"
+      yield* seedSessions(database, [parent], { time_suspended: Date.now() })
+      yield* seedSessions(database, [child], { parent_id: parent, agent: "general", time_suspended: Date.now() })
+      yield* seedRunningExecute(bus, parent, "call-flagoff-slot", runID)
+      yield* seedSubagentRow(database, {
+        parent,
+        child,
+        notificationID: SessionMessage.ID.create(),
+        status: "running",
+        description: "restored child",
+        timeCreated: 2,
+      })
+      const observed = yield* Deferred.make<string>()
+      const release = yield* Deferred.make<void>()
+      const limited = { concurrency: 1, overLimit: "fail" as const }
+      const resumeScript: Effect.Effect<Tool.NormalizedResult> = Effect.gen(function* () {
+        const outcome = yield* Effect.result(
+          jobs.admitSubagent({
+            parentID: parent,
+            childID: "new_child_during_flagoff_resume",
+            limits: Effect.succeed(limited),
+          }),
+        )
+        yield* Deferred.succeed(observed, outcome._tag === "Success" ? "admitted" : `rejected:${outcome.failure.reason}`)
+        yield* Deferred.await(release)
+        return { content: [{ type: "text" as const, text: "resumed done" }] }
+      })
+      const drains: SessionID[] = []
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const context = yield* buildRestart(
+        scope,
+        ({ sessionID: id }) => (id === child ? Effect.never : Effect.void),
+        drains,
+        "full_codemode",
+        resumeScript,
+      )
+      yield* Context.get(context, SessionRestart.Service).resumeSuspendedSessions
+      const seen = yield* Deferred.await(observed).pipe(Effect.timeoutOption("3 seconds"))
+      expect(Option.getOrUndefined(seen)).toBe("rejected:limit")
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 1, waiting: 0 })
+      yield* Deferred.succeed(release, undefined)
+    }),
+  )
+
+  it.effect("does not reserve automation runs or non-admitted linked children or block a new admission", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const jobs = yield* Job.Service
+      const store = yield* SessionStore.Service
+      const parent = sessionID("ses_restart_non_subagent_parent")
+      const automationChild = sessionID("ses_aut_restart_non_subagent_1")
+      const linkedChild = sessionID("ses_restart_non_subagent_linked")
+      yield* seedSessions(database, [parent], { time_suspended: Date.now() })
+      // Automation run sessions are excluded by their id even without a marker.
+      yield* seedSessions(database, [automationChild], {
+        parent_id: parent,
+        agent: "general",
+        time_suspended: Date.now(),
+      })
+      // Public linked children carry the durable non-admitted marker from Session.create.
+      yield* seedSessions(database, [linkedChild], {
+        parent_id: parent,
+        agent: "general",
+        metadata: SubagentChild.admissionMetadata(linkedChild, parent, false, undefined),
+        time_suspended: Date.now(),
+      })
+      const automationEntered = yield* Deferred.make<void>()
+      const linkedEntered = yield* Deferred.make<void>()
+      const drains: SessionID[] = []
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const context = yield* buildRestart(
+        scope,
+        ({ sessionID: id }) =>
+          id === automationChild
+            ? Deferred.succeed(automationEntered, undefined).pipe(Effect.andThen(Effect.never))
+            : id === linkedChild
+              ? Deferred.succeed(linkedEntered, undefined).pipe(Effect.andThen(Effect.never))
+              : Effect.void,
+        drains,
+        "full_codemode",
+      )
+      yield* Context.get(context, SessionRestart.Service).resumeSuspendedSessions
+      expect(Option.isSome(yield* Deferred.await(automationEntered).pipe(Effect.timeoutOption("3 seconds")))).toBe(true)
+      expect(Option.isSome(yield* Deferred.await(linkedEntered).pipe(Effect.timeoutOption("3 seconds")))).toBe(true)
+      expect(drains).toEqual(expect.arrayContaining([automationChild, linkedChild]))
+      expect(yield* store.listSuspended()).toEqual(expect.arrayContaining([automationChild, linkedChild]))
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+      const limited = { concurrency: 1, overLimit: "fail" as const }
+      const admitted = yield* jobs.admitSubagent({
+        parentID: parent,
+        childID: "admitted_after_non_subagent_restore",
+        limits: Effect.succeed(limited),
+      })
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 1, waiting: 0 })
+      yield* admitted.release
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  it.effect("counts an admitted restored child but not an automation run child at the limit", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const jobs = yield* Job.Service
+      const parent = sessionID("ses_restart_mixed_parent")
+      const admittedChild = sessionID("ses_restart_mixed_admitted")
+      const automationChild = sessionID("ses_aut_restart_mixed_1")
+      yield* seedSessions(database, [parent], { time_suspended: Date.now() })
+      yield* seedSessions(database, [admittedChild], {
+        parent_id: parent,
+        agent: "general",
+        metadata: SubagentChild.admissionMetadata(admittedChild, parent, true, undefined),
+        time_suspended: Date.now(),
+      })
+      yield* seedSessions(database, [automationChild], {
+        parent_id: parent,
+        agent: "general",
+        metadata: SubagentChild.admissionMetadata(automationChild, parent, false, undefined),
+        time_suspended: Date.now(),
+      })
+      const entered = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const drains: SessionID[] = []
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const context = yield* buildRestart(
+        scope,
+        ({ sessionID: id }) =>
+          id === admittedChild
+            ? Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)))
+            : Effect.void,
+        drains,
+        "full_codemode",
+      )
+      const execution = Context.get(context, SessionExecution.Service)
+      yield* Context.get(context, SessionRestart.Service).resumeSuspendedSessions
+      const started = yield* Deferred.await(entered).pipe(Effect.timeoutOption("3 seconds"))
+      expect(Option.isSome(started)).toBe(true)
+      yield* execution.awaitIdle(automationChild).pipe(Effect.timeoutOption("3 seconds"))
+      expect(drains).toContain(automationChild)
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 1, waiting: 0 })
+      const limited = { concurrency: 1, overLimit: "fail" as const }
+      expect(
+        yield* Effect.flip(
+          jobs.admitSubagent({
+            parentID: parent,
+            childID: "new_child_with_restored_mixed",
+            limits: Effect.succeed(limited),
+          }),
+        ),
+      ).toMatchObject({ reason: "limit", limit: 1 })
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 1, waiting: 0 })
+      yield* Deferred.succeed(release, undefined)
+      yield* execution.awaitIdle(admittedChild).pipe(Effect.timeoutOption("3 seconds"))
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+      const admitted = yield* jobs.admitSubagent({
+        parentID: parent,
+        childID: "after_mixed_release",
+        limits: Effect.succeed(limited),
+      })
+      yield* admitted.release
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  sessionIt.effect(
+    "preserves the durable non-admitted marker across public metadata updates and leaves the slot free on restart",
+    () =>
+      Effect.gen(function* () {
+        const database = yield* Database.Service
+        const jobs = yield* Job.Service
+        const sessions = yield* Session.Service
+        const parent = yield* sessions.create({ location, metadata: { source: "root" } })
+        const linkedID = sessionID("ses_restart_updated_linked")
+        // A caller-supplied internal marker in public metadata is stripped and ignored; the trusted option alone
+        // admits a child.
+        const linked = yield* sessions.create({
+          id: linkedID,
+          parentID: parent.id,
+          metadata: {
+            source: "linked",
+            [SubagentChild.METADATA_KEY]: { childID: linkedID, parentID: parent.id, admitted: true },
+          },
+        })
+        expect(linked.metadata).toEqual({ source: "linked" })
+        expect(SubagentChild.sessionMarker(linked)).toEqual({
+          childID: linkedID,
+          parentID: parent.id,
+          admitted: false,
+        })
+        expect(SubagentChild.slotEligible(linked)).toBe(false)
+
+        // Public session update / plugin host update replaces annotations wholesale and tries to spoof the marker.
+        yield* sessions.setMetadata({
+          sessionID: linkedID,
+          metadata: {
+            source: "linked-updated",
+            [SubagentChild.METADATA_KEY]: { childID: linkedID, parentID: parent.id, admitted: true },
+          },
+        })
+        const updated = yield* sessions.get(linkedID)
+        expect(updated.metadata).toEqual({ source: "linked-updated" })
+        expect(SubagentChild.sessionMarker(updated)).toEqual({
+          childID: linkedID,
+          parentID: parent.id,
+          admitted: false,
+        })
+        expect(SubagentChild.slotEligible(updated)).toBe(false)
+        const stored = yield* database.db
+          .select({ metadata: SessionTable.metadata })
+          .from(SessionTable)
+          .where(eq(SessionTable.id, linkedID))
+          .get()
+          .pipe(Effect.orDie)
+        expect(SubagentChild.readStored(stored?.metadata)).toEqual({
+          marker: { childID: linkedID, parentID: parent.id, admitted: false },
+          metadata: { source: "linked-updated" },
+        })
+
+        const claim = (id: SessionID) =>
+          database.db
+            .update(SessionTable)
+            .set({ time_suspended: Date.now() })
+            .where(eq(SessionTable.id, id))
+            .run()
+            .pipe(Effect.orDie)
+        yield* claim(parent.id)
+        yield* claim(linkedID)
+        const entered = yield* Deferred.make<void>()
+        const drains: SessionID[] = []
+        const scope = yield* Scope.make()
+        yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+        const context = yield* buildRestart(
+          scope,
+          ({ sessionID: id }) =>
+            id === linkedID ? Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never)) : Effect.void,
+          drains,
+          "full_codemode",
+        )
+        yield* Context.get(context, SessionRestart.Service).resumeSuspendedSessions
+        const started = yield* Deferred.await(entered).pipe(Effect.timeoutOption("3 seconds"))
+        expect(Option.isSome(started)).toBe(true)
+        expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 0, waiting: 0 })
+        const limited = { concurrency: 1, overLimit: "fail" as const }
+        const admitted = yield* jobs.admitSubagent({
+          parentID: parent.id,
+          childID: "new_after_updated_linked",
+          limits: Effect.succeed(limited),
+        })
+        expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 1, waiting: 0 })
+        yield* admitted.release
+        expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 0, waiting: 0 })
+      }),
+  )
+
+  sessionIt.effect("counts an admitted child whose durable marker survives a public metadata update", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const jobs = yield* Job.Service
+      const sessions = yield* Session.Service
+      const parent = yield* sessions.create({ location, metadata: { source: "root" } })
+      const admittedID = sessionID("ses_restart_updated_admitted")
+      const child = yield* sessions.create({
+        id: admittedID,
+        parentID: parent.id,
+        metadata: { source: "admitted" },
+        admitted: true,
+      })
+      expect(child.metadata).toEqual({ source: "admitted" })
+      expect(SubagentChild.sessionMarker(child)).toEqual({
+        childID: admittedID,
+        parentID: parent.id,
+        admitted: true,
+      })
+      yield* sessions.setMetadata({ sessionID: admittedID, metadata: { source: "admitted-updated" } })
+      const updated = yield* sessions.get(admittedID)
+      expect(updated.metadata).toEqual({ source: "admitted-updated" })
+      expect(SubagentChild.sessionMarker(updated)).toEqual({
+        childID: admittedID,
+        parentID: parent.id,
+        admitted: true,
+      })
+      expect(SubagentChild.slotEligible(updated)).toBe(true)
+
+      const claim = (id: SessionID) =>
+        database.db
+          .update(SessionTable)
+          .set({ time_suspended: Date.now() })
+          .where(eq(SessionTable.id, id))
+          .run()
+          .pipe(Effect.orDie)
+      yield* claim(parent.id)
+      yield* claim(admittedID)
+      const entered = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const drains: SessionID[] = []
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const context = yield* buildRestart(
+        scope,
+        ({ sessionID: id }) =>
+          id === admittedID
+            ? Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)))
+            : Effect.void,
+        drains,
+        "full_codemode",
+      )
+      const execution = Context.get(context, SessionExecution.Service)
+      yield* Context.get(context, SessionRestart.Service).resumeSuspendedSessions
+      const started = yield* Deferred.await(entered).pipe(Effect.timeoutOption("3 seconds"))
+      expect(Option.isSome(started)).toBe(true)
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 1, waiting: 0 })
+      const limited = { concurrency: 1, overLimit: "fail" as const }
+      expect(
+        yield* Effect.flip(
+          jobs.admitSubagent({
+            parentID: parent.id,
+            childID: "new_with_updated_admitted",
+            limits: Effect.succeed(limited),
+          }),
+        ),
+      ).toMatchObject({ reason: "limit", limit: 1 })
+      yield* Deferred.succeed(release, undefined)
+      yield* execution.awaitIdle(admittedID).pipe(Effect.timeoutOption("3 seconds"))
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 0, waiting: 0 })
+      const admitted = yield* jobs.admitSubagent({
+        parentID: parent.id,
+        childID: "after_updated_admitted_release",
+        limits: Effect.succeed(limited),
+      })
+      yield* admitted.release
+      expect(yield* jobs.subagentSlots(parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  it.effect("counts restored subagent and kept CodeMode agent children before new admission", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const bus = yield* Bus.Service
+      const jobs = yield* Job.Service
+      const parent = sessionID("ses_restart_slot_parent")
+      const child = sessionID("ses_restart_slot_child")
+      const grandchild = sessionID("ses_restart_slot_grandchild")
+      const runID = "cm_restart_slot_script"
+      yield* seedSessions(database, [parent], { time_suspended: Date.now() })
+      yield* seedSessions(database, [child], {
+        parent_id: parent,
+        agent: "general",
+        metadata: {
+          [CodeModeAgents.METADATA_KEY]: {
+            childID: child,
+            structured: false,
+            kind: "agent",
+            runID,
+          },
+        },
+      })
+      yield* seedSessions(database, [grandchild], {
+        parent_id: child,
+        agent: "general",
+        time_suspended: Date.now(),
+      })
+      yield* seedRunningExecute(bus, parent, "call-execute", runID)
+      const notificationID = SessionMessage.ID.create()
+      yield* seedSubagentRow(database, {
+        parent: child,
+        child: grandchild,
+        notificationID,
+        status: "running",
+        description: "grandchild",
+        timeCreated: 2,
+      })
+      const scriptStarted = yield* Deferred.make<ReadonlyArray<string>>()
+      const release = yield* Deferred.make<void>()
+      const resumeScript: Effect.Effect<Tool.NormalizedResult> = Effect.gen(function* () {
+        const pending = yield* jobs.unacknowledgedBackground
+        yield* Deferred.succeed(scriptStarted, pending.map((item) => item.id))
+        yield* Deferred.await(release)
+        return { content: [{ type: "text" as const, text: "resumed done" }] }
+      })
+      const drains: SessionID[] = []
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const context = yield* buildRestart(
+        scope,
+        ({ sessionID: id }) => (id === grandchild ? Effect.never : Effect.void),
+        drains,
+        "full_codemode,subagent_join",
+        resumeScript,
+      )
+      yield* Context.get(context, SessionRestart.Service).resumeSuspendedSessions
+      const started = yield* Deferred.await(scriptStarted).pipe(Effect.timeoutOption("3 seconds"))
+      expect(Option.isSome(started)).toBe(true)
+      expect(yield* jobs.subagentSlots(parent)).toEqual({ active: 1, waiting: 0 })
+      expect(yield* jobs.subagentSlots(child)).toEqual({ active: 1, waiting: 0 })
+      const limited = { concurrency: 1, overLimit: "fail" as const }
+      expect(
+        yield* Effect.flip(
+          jobs.admitSubagent({
+            parentID: parent,
+            childID: "new_parent_child",
+            limits: Effect.succeed(limited),
+          }),
+        ),
+      ).toMatchObject({ reason: "limit", limit: 1 })
+      expect(
+        yield* Effect.flip(
+          jobs.admitSubagent({
+            parentID: child,
+            childID: "new_child_grandchild",
+            limits: Effect.succeed(limited),
+          }),
+        ),
+      ).toMatchObject({ reason: "limit", limit: 1 })
+      yield* Deferred.succeed(release, undefined)
+    }),
   )
 
   it.effect("keeps a held ancestor waiting for a nested held grandchild without duplicating job rows", () =>

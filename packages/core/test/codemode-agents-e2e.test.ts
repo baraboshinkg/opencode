@@ -27,7 +27,9 @@ import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
 import { Provider } from "@opencode/core/provider"
 import { AbsolutePath } from "@opencode/core/schema"
+import { Instructions } from "@opencode/core/instructions/index"
 import { Session } from "@opencode/core/session"
+import { SessionContext } from "@opencode/core/session/context"
 import { NotFoundError as SessionNotFoundError } from "@opencode/core/session/error"
 import { SessionExecution } from "@opencode/core/session/execution"
 import { SessionMessage } from "@opencode/core/session/message"
@@ -35,6 +37,7 @@ import { SessionRestart } from "@opencode/core/session/execution/restart"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
 import { SessionStore } from "@opencode/core/session/store"
 import { SubagentJob } from "@opencode/core/session/subagent-job"
+import { SubagentChild } from "@opencode/core/subagent-child"
 import { Skill } from "@opencode/core/skill"
 import { Tool } from "@opencode/core/tool"
 import { CodeModeAgentsPlugin } from "@opencode/core/tool/plugin/codemode-agents"
@@ -43,7 +46,7 @@ import { CallID } from "@opencode/schema/tool"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
-import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Queue, Ref, Result, Schema, Stream } from "effect"
+import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Queue, Ref, Result, Schedule, Schema, Stream } from "effect"
 import { tempGlobalLayer } from "./fixture/global"
 import { offlineModels } from "./fixture/models"
 import { tmpdirScoped } from "./fixture/tmpdir"
@@ -135,7 +138,15 @@ const script = (responses: Record<string, ReadonlyArray<Response>>) => {
 }
 
 const harness = Effect.fnUntraced(function* (
-  options?: number | { readonly depth?: number; readonly join?: boolean; readonly fullCodemode?: boolean },
+  options?:
+    | number
+    | {
+        readonly depth?: number
+        readonly concurrency?: number
+        readonly overLimit?: "fail" | "wait"
+        readonly join?: boolean
+        readonly fullCodemode?: boolean
+      },
 ) {
   const opts = typeof options === "number" ? { depth: options } : (options ?? {})
   const dir = yield* tmpdirScoped()
@@ -146,7 +157,9 @@ const harness = Effect.fnUntraced(function* (
         experimental: {
           background_subagents: true,
           codemode_agents: true,
-          subagent_depth: opts.depth,
+          ...(opts.depth === undefined ? {} : { subagent_depth: opts.depth }),
+          ...(opts.concurrency === undefined ? {} : { subagent_concurrency: opts.concurrency }),
+          ...(opts.overLimit === undefined ? {} : { subagent_over_limit: opts.overLimit }),
           ...(opts.join === true ? { subagent_join: true } : {}),
           ...(opts.fullCodemode === undefined ? {} : { full_codemode: opts.fullCodemode }),
         },
@@ -431,6 +444,7 @@ describe("agent()", () => {
       const [session] = (yield* h.sessions.list({ parentID: h.parent.id })).data
       expect(session?.title).toBe("bug hunt")
       expect(session && CodeModeAgents.isClosedWorker(session.id, session.metadata)).toBe(true)
+      expect(session && SubagentChild.sessionMarker(session)?.admitted).toBe(true)
     }),
   )
 
@@ -652,18 +666,21 @@ describe("agent()", () => {
       const data = yield* implementation.agent.start(input, execution)
       const childID = Session.ID.make(data.childSessionID)
       yield* Deferred.await(started)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 1, waiting: 0 })
 
       const waitFiber = yield* Effect.forkChild(implementation.agent.wait(data, input, execution))
       yield* Fiber.interrupt(waitFiber)
       const mid = yield* h.sessions.get(childID)
       expect(CodeModeAgents.isClosedWorker(childID, mid.metadata)).toBe(false)
       expect((yield* h.sessions.active).has(childID)).toBe(true)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 1, waiting: 0 })
 
       yield* Deferred.succeed(release, undefined)
       const answer = yield* implementation.agent.wait(data, input, execution)
       expect(answer).toBe("resumed answer")
       const done = yield* h.sessions.get(childID)
       expect(CodeModeAgents.isClosedWorker(childID, done.metadata)).toBe(true)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 0, waiting: 0 })
 
       // 2. Real abort calls cancel(), which stops the child, cancels its jobs, and marks it durably closed.
       const abortStarted = yield* Deferred.make<void>()
@@ -671,6 +688,7 @@ describe("agent()", () => {
       const aborted = yield* implementation.agent.start({ prompt: "Hang forever", agent: "reviewer" }, execution)
       const abortedID = Session.ID.make(aborted.childSessionID)
       yield* Deferred.await(abortStarted)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 1, waiting: 0 })
       yield* h.jobs.start({
         id: "sh_agent_abort",
         type: "shell",
@@ -684,6 +702,7 @@ describe("agent()", () => {
       expect(yield* h.jobs.backgroundJobs).toEqual([])
       const closed = yield* h.sessions.get(abortedID)
       expect(CodeModeAgents.isClosedWorker(abortedID, closed.metadata)).toBe(true)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 0, waiting: 0 })
     }),
   )
 
@@ -766,6 +785,218 @@ describe("llm()", () => {
       expect(calls).toHaveLength(2)
       expect(calls[0]?.toolChoice?.type).toBe("tool")
       expect(calls[1]?.toolChoice?.type).toBe("auto")
+    }),
+  )
+
+  e2e.live("refuses a concurrent agent() call at the parent limit before creating its child", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ concurrency: 1, overLimit: "fail" })
+      const result = JSON.parse(
+        yield* h.run(
+          `return await Promise.allSettled([agent("First", { agent: "reviewer" }), agent("Second", { agent: "reviewer" })])`,
+          { reviewer: [TestLLM.text("first reply", "child-1")] },
+        ),
+      )
+      expect(result).toHaveLength(2)
+      expect(result.filter((item: { status: string }) => item.status === "fulfilled")).toMatchObject([
+        { status: "fulfilled", value: "first reply" },
+      ])
+      expect(result.filter((item: { status: string }) => item.status === "rejected")).toMatchObject([
+        { status: "rejected", reason: { message: "Subagent concurrency limit reached (1)." } },
+      ])
+      expect((yield* h.sessions.list({ parentID: h.parent.id })).data).toHaveLength(1)
+      expect((yield* h.llm.requests()).filter((request) => request.model.id === "reviewer")).toHaveLength(1)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  e2e.live("queues concurrent agent() calls at the parent limit and releases slots as they finish", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ concurrency: 1, overLimit: "wait" })
+      const result = JSON.parse(
+        yield* h.run(
+          `return await Promise.all([agent("First", { agent: "reviewer" }), agent("Second", { agent: "reviewer" })])`,
+          { reviewer: [TestLLM.text("first reply", "child-1"), TestLLM.text("second reply", "child-2")] },
+        ),
+      )
+      expect(result).toEqual(["first reply", "second reply"])
+      expect((yield* h.sessions.list({ parentID: h.parent.id })).data).toHaveLength(2)
+      expect((yield* h.llm.requests()).filter((request) => request.model.id === "reviewer")).toHaveLength(2)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  e2e.live("disables agent() with concurrency 0 before creating a child", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ concurrency: 0 })
+      const message = yield* h.run(
+        `return await agent("Blocked", { agent: "reviewer" }).then(() => "no error", (error) => error.message)`,
+        {},
+      )
+      expect(message).toBe("Subagent concurrency limit reached (0).")
+      expect((yield* h.sessions.list({ parentID: h.parent.id })).data).toEqual([])
+      expect((yield* h.llm.requests()).filter((request) => request.model.id === "reviewer")).toHaveLength(0)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  e2e.live("releases a Code Mode agent() slot after its child fails", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ concurrency: 1, overLimit: "fail" })
+      const message = yield* h.run(
+        `return await agent("Fail", { agent: "reviewer" }).then(() => "no error", (error) => error.message)`,
+        {
+          reviewer: [
+            TestLLM.failAfter(
+              new AIError({ reason: new AIError.InvalidRequest({ message: "slot failure" }) }),
+            ),
+          ],
+        },
+      )
+      expect(message).toContain("slot failure")
+      expect((yield* h.sessions.list({ parentID: h.parent.id })).data).toHaveLength(1)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  e2e.live("admits agent.start() workers through the same limit and releases on close", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ concurrency: 1, overLimit: "fail" })
+      const result = JSON.parse(
+        yield* h.run(
+          [
+            `const w = await agent.start({ agent: "reviewer" })`,
+            `const blocked = await agent("Blocked", { agent: "reviewer" }).then(() => "no error", (error) => error.message)`,
+            `await w.close()`,
+            `return { worker: w.id, blocked }`,
+          ].join("\n"),
+          {},
+        ),
+      )
+      expect(result.blocked).toBe("Subagent concurrency limit reached (1).")
+      const children = (yield* h.sessions.list({ parentID: h.parent.id })).data
+      expect(children).toHaveLength(1)
+      expect(children[0]?.id).toBe(result.worker)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  e2e.live("admits and releases nested Code Mode agent() children through their parent pools", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ depth: 2, concurrency: 1, overLimit: "wait" })
+      const result = yield* h.run(`return await agent("Outer", { agent: "reviewer" })`, {
+        reviewer: [
+          TestLLM.toolCall("call-child-execute", "execute", {
+            code: `return await agent("Inner", { agent: "reviewer" })`,
+          }),
+          TestLLM.text("inner reply", "inner"),
+          TestLLM.text("outer final", "outer"),
+        ],
+      })
+      expect(result).toBe("outer final")
+      const children = (yield* h.sessions.list({ parentID: h.parent.id })).data
+      expect(children).toHaveLength(1)
+      expect(children[0]?.agent).toBe(Agent.ID.make("reviewer"))
+      const outerID = children[0]!.id
+      const grandchildren = (yield* h.sessions.list({ parentID: outerID })).data
+      expect(grandchildren).toHaveLength(1)
+      expect(grandchildren[0]?.agent).toBe(Agent.ID.make("reviewer"))
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 0, waiting: 0 })
+      expect(yield* h.jobs.subagentSlots(outerID)).toEqual({ active: 0, waiting: 0 })
+      expect((yield* h.llm.requests()).filter((request) => request.model.id === "reviewer")).toHaveLength(3)
+    }),
+  )
+})
+
+describe("agent concurrency slot cancellation", () => {
+  e2e.live("cancels queued agent() and agent.start() calls through AbortSignal before creating a child", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ concurrency: 1, overLimit: "wait" })
+      const implementation = h.implementation
+      if (implementation === undefined) throw new Error("agent() is not registered")
+      const execution = (controller: AbortController, suffix: string): Parameters<CodeModeAgents.Implementation["llm"]>[1] => ({
+        sessionID: h.parent.id,
+        agent: Agent.ID.make("build"),
+        messageID: SessionMessage.ID.make(`msg_queued_cancel_${suffix}`),
+        id: CallID.make(`call_queued_cancel_${suffix}`),
+        progress: () => Effect.void,
+        tool: noToolCalls,
+        signal: controller.signal,
+      })
+      const passGate: CodeModeAgents.StartInput["gate"] = <A>(effect: Effect.Effect<A, CodeModeAgents.CallError>) =>
+        effect
+
+      const started = yield* Deferred.make<void>()
+      yield* h.llm.push(Stream.fromEffect(Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never))))
+      const holderExec = execution(new AbortController(), "holder")
+      const holder = yield* implementation.agent.start({ prompt: "Hold the slot", agent: "reviewer" }, holderExec)
+      const holderID = Session.ID.make(holder.childSessionID)
+      yield* Deferred.await(started)
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 1, waiting: 0 })
+
+      const durableAbort = new AbortController()
+      const queuedDurable = yield* implementation.agent
+        .start({ prompt: "Queued durable", agent: "reviewer" }, execution(durableAbort, "durable"))
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Effect.repeat(
+        h.jobs.subagentSlots(h.parent.id).pipe(Effect.map((stats) => stats.active === 1 && stats.waiting === 1)),
+        { until: (waiting) => waiting, times: 200, schedule: Schedule.spaced(10) },
+      ).pipe(Effect.timeout("2 seconds"))
+      durableAbort.abort()
+      const durableExit = yield* Fiber.await(queuedDurable).pipe(Effect.timeout("2 seconds"))
+      expect(Exit.isFailure(durableExit)).toBe(true)
+      if (Exit.isFailure(durableExit))
+        expect(Cause.squash(durableExit.cause)).toMatchObject({
+          message: "Subagent cancelled while waiting for a concurrency slot.",
+        })
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 1, waiting: 0 })
+      expect((yield* h.sessions.list({ parentID: h.parent.id })).data.map((session) => session.id)).toEqual([holderID])
+      expect((yield* h.llm.requests()).filter((request) => request.model.id === "reviewer")).toHaveLength(1)
+
+      const workerAbort = new AbortController()
+      const queuedWorker = yield* implementation
+        .start({ agent: "reviewer", gate: passGate }, execution(workerAbort, "worker"))
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Effect.repeat(
+        h.jobs.subagentSlots(h.parent.id).pipe(Effect.map((stats) => stats.active === 1 && stats.waiting === 1)),
+        { until: (waiting) => waiting, times: 200, schedule: Schedule.spaced(10) },
+      ).pipe(Effect.timeout("2 seconds"))
+      workerAbort.abort()
+      const workerExit = yield* Fiber.await(queuedWorker).pipe(Effect.timeout("2 seconds"))
+      expect(Exit.isFailure(workerExit)).toBe(true)
+      if (Exit.isFailure(workerExit))
+        expect(Cause.squash(workerExit.cause)).toMatchObject({
+          message: "Subagent cancelled while waiting for a concurrency slot.",
+        })
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 1, waiting: 0 })
+      expect((yield* h.sessions.list({ parentID: h.parent.id })).data.map((session) => session.id)).toEqual([holderID])
+      expect((yield* h.llm.requests()).filter((request) => request.model.id === "reviewer")).toHaveLength(1)
+
+      yield* implementation.agent.cancel(holder, holderExec)
+      yield* Effect.repeat(
+        h.jobs.subagentSlots(h.parent.id).pipe(Effect.map((stats) => stats.active === 0 && stats.waiting === 0)),
+        { until: (ready) => ready, times: 200, schedule: Schedule.spaced(10) },
+      ).pipe(Effect.timeout("2 seconds"))
+      expect(yield* h.jobs.subagentSlots(h.parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  e2e.live("advertises only llm() in the Code Mode agent guide when subagent concurrency is 0", () =>
+    Effect.gen(function* () {
+      const h = yield* harness({ concurrency: 0 })
+      const selected = yield* SessionContext.Service.use((context) => context.select(h.parent.id)).pipe(
+        Effect.provide(h.locations.get(h.location)),
+      )
+      const guide = selected.instructions.find(
+        (source) => source.key === Instructions.Key.make("core/codemode-agents"),
+      )
+      expect(guide).toBeDefined()
+      if (guide !== undefined) {
+        const text = yield* guide.read
+        expect(typeof text === "string" && text).toContain("## llm() in Code Mode")
+        expect(typeof text === "string" && text).not.toContain("agent.start(")
+        expect(text).not.toBe(Instructions.removed)
+      }
     }),
   )
 })

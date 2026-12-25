@@ -19,6 +19,7 @@ import { upsertProject } from "../project/sql.js"
 import { AbsolutePath, RelativePath } from "../schema.js"
 import { Session } from "../session.js"
 import { Slug } from "../util/slug.js"
+import { SubagentChild } from "../subagent-child.js"
 import { SessionBlob } from "./blob.js"
 import { SessionEvent } from "./event.js"
 import { SessionMessage } from "./message.js"
@@ -213,6 +214,12 @@ const layer = Layer.effect(
                 : Effect.die(defect),
             ),
           )
+        if (input.data.info.parentID !== undefined)
+          yield* SubagentChild.writeMarker(db, sessionID, {
+            childID: sessionID,
+            parentID: input.data.info.parentID,
+            admitted: false,
+          })
         return yield* sessions.get(sessionID).pipe(Effect.orDie)
       }),
     })

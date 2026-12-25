@@ -107,6 +107,13 @@ describe("cross-session tools", () => {
   it.effect("prompt from a subagent reaches its parent and another top-level session", () =>
     Effect.gen(function* () {
       const { root, child, run } = yield* setup
+      const config = yield* Config.Test
+      yield* config.setEntries([
+        new Document({
+          type: "document",
+          info: new Info({ experimental: new ConfigExperimental.Info({ subagent_depth: 2 }) }),
+        }),
+      ])
       const parent = yield* root()
       const other = yield* root()
       const subagent = yield* child(parent.id)
@@ -122,6 +129,12 @@ describe("cross-session tools", () => {
     Effect.gen(function* () {
       const { root, child, run } = yield* setup
       const config = yield* Config.Test
+      yield* config.setEntries([
+        new Document({
+          type: "document",
+          info: new Info({ experimental: new ConfigExperimental.Info({ subagent_depth: 2 }) }),
+        }),
+      ])
       const subagent = yield* child((yield* root()).id)
       const nested = yield* child(subagent.id)
       const create = (id: Session.ID) => run(id, `tools.opencode.session.create({})`)

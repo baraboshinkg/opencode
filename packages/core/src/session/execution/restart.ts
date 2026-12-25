@@ -44,6 +44,7 @@ import { ToolOutput } from "../../tool-output.js"
 import { SubagentCompletion } from "../subagent-completion.js"
 import { SubagentJob } from "../subagent-job.js"
 import { SessionStopTree } from "../stop-tree.js"
+import { SubagentChild } from "../../subagent-child.js"
 import { SubagentReport } from "./subagent-report.js"
 
 const CONTINUE_AFTER_SERVER_RESTART =
@@ -1046,6 +1047,9 @@ export const layer = (options?: Options) =>
           return "none" as const
         }
 
+        // Count this restored admitted child in its parent's pool before any new admission can run.
+        if (SubagentChild.slotEligible(child))
+          yield* jobs.reserveSubagentSlot(recovery.parentSessionID, recovery.childSessionID)
         if (yield* execution.isActive(recovery.childSessionID)) return "none" as const
         // An unclaimed running subagent row is a held child whose turn already settled and released
         // its execution claim. Keep it out of suspended/resume and rehydrate it as held below, but
@@ -1055,6 +1059,7 @@ export const layer = (options?: Options) =>
         // prepareResume publishes Execution.Failed directly on the bus outside the
         // coordinator, so the settle hook never reports an exhausted child.
         if (!(yield* prepareResume(recovery.childSessionID))) {
+          yield* jobs.releaseSubagentSlot(recovery.childSessionID)
           yield* deliverSubagentSafe(
             notices,
             background.notificationID,
@@ -1319,6 +1324,8 @@ export const layer = (options?: Options) =>
               deadSessions.delete(session.id)
               orphanedWorkers.delete(session.id)
               suspended.add(session.id)
+              if (keptAgentChild(session) && session.parentID !== undefined)
+                yield* jobs.reserveSubagentSlot(session.parentID, session.id)
             }
             yield* recoverCodeModeSession(adoptedIDs)
             const moved: Job.Background[] = []
@@ -1439,6 +1446,32 @@ export const layer = (options?: Options) =>
               started: script.started,
               repl,
             })
+          // Every restored admitted child must count in its parent's pool before any resumed script can admit a new
+          // child, regardless of the subagent_join flag. Running admitted subagent rows and suspended admitted
+          // subagent/command children share the same per-parent slots; automation runs and explicitly non-admitted
+          // linked children never reserve one.
+          const reserveRestoredSlots = Effect.fnUntraced(function* () {
+            for (const background of pending) {
+              const recovery = background.recovery
+              if (recovery.kind !== "subagent" || background.status !== "running") continue
+              const child = yield* store.get(recovery.childSessionID)
+              if (!child || child.parentID !== recovery.parentSessionID || !(yield* store.get(recovery.parentSessionID)))
+                continue
+              if (!SubagentChild.slotEligible(child)) continue
+              yield* jobs.reserveSubagentSlot(recovery.parentSessionID, recovery.childSessionID)
+            }
+            for (const sessionID of suspended) {
+              // Pending subagent rows are counted above; their child claims may have no durable row of their own.
+              if (children.has(sessionID)) continue
+              const session = yield* store.get(sessionID)
+              if (!session || session.parentID === undefined) continue
+              if (!SubagentChild.slotEligible(session)) continue
+              if (CodeModeAgents.sessionMarker(session.id, session.metadata) !== undefined) continue
+              if (!(yield* store.get(session.parentID))) continue
+              yield* jobs.reserveSubagentSlot(session.parentID, session.id)
+            }
+          })
+          yield* reserveRestoredSlots()
           // Under subagent_join a resumed script's wait reads surviving subagent jobs from state.jobs, so keep those
           // scripts until recoverSubagent and SubagentJob.rehydrate have registered them. Flag-off scripts keep the
           // original order.
@@ -1482,7 +1515,9 @@ export const layer = (options?: Options) =>
                 if (!keptAgentChild(session)) yield* store.release(sessionID)
                 return false
               }
-              return yield* prepareResume(sessionID)
+              return yield* prepareResume(sessionID).pipe(
+                Effect.tap((prepared) => (prepared ? Effect.void : jobs.releaseSubagentSlot(sessionID))),
+              )
             }),
           )
           yield* Effect.forEach(

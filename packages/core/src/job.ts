@@ -22,6 +22,7 @@ import type { Info as JobInfo, Progress as JobProgress } from "@opencode/schema/
 import { BackgroundSubagents } from "./background-subagents.js"
 import { Bus } from "./bus.js"
 import { Config } from "./config.js"
+import { SubagentLimits } from "./subagent-limits.js"
 import { Database } from "./database/database.js"
 import { Location } from "./location.js"
 import { LocationServiceMap } from "./location-service-map.js"
@@ -132,6 +133,8 @@ type FinishResult = {
   generation?: Scope.Closeable
   listed?: JobInfo
   cancelled?: boolean
+  /** The subagent child whose per-parent concurrency slot becomes free with this terminal transition. */
+  release?: string
 }
 
 type BackgroundResult = {
@@ -210,6 +213,33 @@ export type BackgroundAllInput = {
   type?: string
 }
 
+export type SubagentSlotStats = {
+  readonly active: number
+  readonly waiting: number
+}
+
+export type SubagentAdmitInput = {
+  readonly parentID: SessionSchema.ID
+  readonly childID: string
+  readonly limits: Effect.Effect<SubagentLimits.Limits>
+  /** Evaluated before each attempt; true stops a queued call without creating a child. */
+  readonly pending?: Effect.Effect<boolean>
+  /** Completes to cancel a queued wait. */
+  readonly cancel?: Effect.Effect<unknown>
+  /** Evaluated before each attempt; true stops a queued call for a closed parent. */
+  readonly closed?: Effect.Effect<boolean>
+  /** Waits for a config change and retries the current limits. */
+  readonly refresh?: () => Effect.Effect<unknown>
+}
+
+export type SubagentLease = {
+  readonly parentID: SessionSchema.ID
+  readonly childID: string
+  /** Reused an existing active child slot; releasing this lease does nothing. */
+  readonly reused: boolean
+  readonly release: Effect.Effect<void>
+}
+
 export interface Interface {
   readonly get: (id: string) => Effect.Effect<Info | undefined>
   /** Record generic live progress for a running job and publish its updated listing when changed. */
@@ -273,6 +303,17 @@ export interface Interface {
   readonly cancelForegroundSubagent: (id: string) => Effect.Effect<void>
   readonly recordSubagentReport: (report: SubagentOutboxReport) => Effect.Effect<void>
   readonly deleteBackgroundRow: (notificationID: SessionMessage.ID) => Effect.Effect<void>
+  /**
+   * Atomically admits a child into its parent's shared subagent pool before the child exists.
+   * `-1` takes a tracked slot without a limit, `0` disables the call, and `N>0` either fails or queues
+   * according to `subagent_over_limit`. A child that already holds a slot reuses it.
+   */
+  readonly admitSubagent: (input: SubagentAdmitInput) => Effect.Effect<SubagentLease, SubagentLimits.LimitError>
+  /** Registers an already admitted child (restored or resumed), idempotently counting it once. */
+  readonly reserveSubagentSlot: (parentID: SessionSchema.ID, childID: string) => Effect.Effect<void>
+  /** Releases a child's slot once and wakes queued calls. Leaves a slot owned by a running subagent job. */
+  readonly releaseSubagentSlot: (childID: string) => Effect.Effect<void>
+  readonly subagentSlots: (parentID: SessionSchema.ID) => Effect.Effect<SubagentSlotStats>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Job") {}
@@ -352,6 +393,130 @@ function decrementSession(input: Map<SessionSchema.ID, number>, sessionID: Sessi
   return next
 }
 
+type SlotParent = {
+  readonly active: number
+  readonly tokens: Set<number>
+  readonly waiters: Set<number>
+  readonly changed: Deferred.Deferred<void>
+}
+
+type SlotState = {
+  readonly nextId: number
+  readonly parents: Map<SessionSchema.ID, SlotParent>
+  readonly children: Map<string, { readonly parentID: SessionSchema.ID; readonly token: number }>
+}
+
+type SlotAdmitOutcome =
+  | { readonly type: "admitted"; readonly token: number }
+  | { readonly type: "reused"; readonly token: number }
+  | { readonly type: "disabled" }
+  | { readonly type: "conflict" }
+  | { readonly type: "limit"; readonly limit: number }
+  | { readonly type: "wait"; readonly waiter: number; readonly changed: Deferred.Deferred<void> }
+
+const emptySlotState = (): SlotState => ({ nextId: 0, parents: new Map(), children: new Map() })
+
+const slotParent = (state: SlotState, parentID: SessionSchema.ID): SlotParent =>
+  state.parents.get(parentID) ?? {
+    active: 0,
+    tokens: new Set(),
+    waiters: new Set(),
+    changed: Deferred.makeUnsafe<void>(),
+  }
+
+const withSlotParent = (state: SlotState, parentID: SessionSchema.ID, parent: SlotParent): SlotState => {
+  const parents = new Map(state.parents)
+  if (parent.active === 0 && parent.waiters.size === 0) parents.delete(parentID)
+  else parents.set(parentID, parent)
+  return { ...state, parents }
+}
+
+const attemptSlotAdmit = (
+  state: SlotState,
+  parentID: SessionSchema.ID,
+  childID: string,
+  limits: SubagentLimits.Limits,
+): { readonly outcome: SlotAdmitOutcome; readonly state: SlotState } => {
+  const existing = state.children.get(childID)
+  if (existing !== undefined)
+    return {
+      outcome: existing.parentID === parentID ? { type: "reused", token: existing.token } : { type: "conflict" },
+      state,
+    }
+  if (limits.concurrency === 0) return { outcome: { type: "disabled" }, state }
+  const parent = slotParent(state, parentID)
+  if (limits.concurrency > 0 && parent.active >= limits.concurrency) {
+    if (limits.overLimit === "fail") return { outcome: { type: "limit", limit: limits.concurrency }, state }
+    const waiter = state.nextId + 1
+    const nextParent: SlotParent = { ...parent, waiters: new Set(parent.waiters).add(waiter) }
+    return {
+      outcome: { type: "wait", waiter, changed: parent.changed },
+      state: withSlotParent({ ...state, nextId: waiter }, parentID, nextParent),
+    }
+  }
+  const token = state.nextId + 1
+  const tokens = new Set(parent.tokens).add(token)
+  const nextParent: SlotParent = { ...parent, active: tokens.size, tokens }
+  const parents = new Map(state.parents).set(parentID, nextParent)
+  const children = new Map(state.children).set(childID, { parentID, token })
+  return { outcome: { type: "admitted", token }, state: { ...state, nextId: token, parents, children } }
+}
+
+const removeSlotWaiter = (state: SlotState, parentID: SessionSchema.ID, waiter: number): SlotState => {
+  const parent = state.parents.get(parentID)
+  if (parent === undefined || !parent.waiters.has(waiter)) return state
+  const waiters = new Set(parent.waiters)
+  waiters.delete(waiter)
+  return withSlotParent(state, parentID, { ...parent, waiters })
+}
+
+const releaseSlotToken = (
+  state: SlotState,
+  parentID: SessionSchema.ID,
+  token: number,
+): { readonly changed?: Deferred.Deferred<void>; readonly state: SlotState } => {
+  const parent = state.parents.get(parentID)
+  if (parent === undefined || !parent.tokens.has(token)) return { state }
+  const tokens = new Set(parent.tokens)
+  tokens.delete(token)
+  const changed = parent.changed
+  const nextParent: SlotParent = {
+    active: tokens.size,
+    tokens,
+    waiters: parent.waiters,
+    changed: Deferred.makeUnsafe<void>(),
+  }
+  const next = withSlotParent(state, parentID, nextParent)
+  const children = new Map(next.children)
+  for (const [childID, owner] of children) if (owner.token === token) children.delete(childID)
+  return { changed, state: { ...next, children } }
+}
+
+const releaseSlotChild = (
+  state: SlotState,
+  childID: string,
+): { readonly changed?: Deferred.Deferred<void>; readonly state: SlotState } => {
+  const owner = state.children.get(childID)
+  if (owner === undefined) return { state }
+  return releaseSlotToken(state, owner.parentID, owner.token)
+}
+
+const reserveSlotChild = (state: SlotState, parentID: SessionSchema.ID, childID: string): SlotState => {
+  if (state.children.has(childID)) return state
+  const parent = slotParent(state, parentID)
+  const token = state.nextId + 1
+  const tokens = new Set(parent.tokens).add(token)
+  const nextParent: SlotParent = { ...parent, active: tokens.size, tokens }
+  const parents = new Map(state.parents).set(parentID, nextParent)
+  const children = new Map(state.children).set(childID, { parentID, token })
+  return { ...state, nextId: token, parents, children }
+}
+
+const slotStats = (state: SlotState, parentID: SessionSchema.ID): SubagentSlotStats => {
+  const parent = state.parents.get(parentID)
+  return { active: parent?.active ?? 0, waiting: parent?.waiters.size ?? 0 }
+}
+
 /**
  * Makes one scoped, process-local registry backed by the durable SQLite `job` table for
  * backgrounded work until its completion notification is admitted.
@@ -363,6 +528,7 @@ export const make = Effect.gen(function* () {
     generations: yield* Ref.make(0),
     scope: yield* Scope.Scope,
   }
+  const slots = yield* SynchronizedRef.make<SlotState>(emptySlotState())
   const bus = Option.getOrUndefined(yield* Effect.serviceOption(Bus.Service))
   const locations = Option.getOrUndefined(yield* Effect.serviceOption(LocationServiceMap.Service))
   const settledListeners = new Set<(info: Info) => Effect.Effect<void>>()
@@ -469,18 +635,28 @@ export const make = Effect.gen(function* () {
         }
         if (job.info.status !== "running") return [{ info: snapshot(job) }, jobs]
         const next = terminal(job)
+        const release =
+          job.info.type === "subagent" && job.recovery?.kind === "subagent" ? job.recovery.childSessionID : undefined
         if (job.consumed) {
           const remaining = new Map(jobs)
           remaining.delete(id)
-          return [{ info: snapshot(next), done: job.done, scope: job.scope }, remaining]
+          return [
+            { info: snapshot(next), done: job.done, scope: job.scope, ...(release ? { release } : {}) },
+            remaining,
+          ]
         }
         // A consumed job's notification row is gone; persisting here would resurrect it.
         // A settling generation's row belongs to the settlement commit; leaving it alone keeps
         // conflict-retained markers and late settlements consistent.
         if (status !== "cancelled" && !job.settling && !job.consumed) yield* persistBackground(next)
-        return [{ info: snapshot(next), done: job.done, scope: job.scope }, new Map(jobs).set(id, next)]
+        return [
+          { info: snapshot(next), done: job.done, scope: job.scope, ...(release ? { release } : {}) },
+          new Map(jobs).set(id, next),
+        ]
       }),
     )
+    // Release before waking the call's waiter so a new admission sees the freed slot.
+    if (result.release) yield* releaseChildSlot(result.release)
     if (result.info && result.done) yield* Deferred.succeed(result.done, result.info)
     if (result.done && result.info) yield* updated(listed(result.info, active.recovery))
     if (result.scope) {
@@ -802,6 +978,8 @@ export const make = Effect.gen(function* () {
         // Settling work owns its outbox row: the settlement commit writes or deletes it.
         if (quiet && job.info.notificationID) yield* deleteBackgroundRow(job.info.notificationID)
         else if (mode === "caller" && !job.settling) yield* persistBackground(next)
+        const release =
+          job.info.type === "subagent" && job.recovery?.kind === "subagent" ? job.recovery.childSessionID : undefined
         return [
           {
             info: snapshot(next),
@@ -813,6 +991,7 @@ export const make = Effect.gen(function* () {
             held: job.held,
             listed: listed(next.info, job.recovery),
             cancelled: true,
+            ...(release ? { release } : {}),
           },
           new Map(jobs).set(id, next),
         ]
@@ -824,6 +1003,8 @@ export const make = Effect.gen(function* () {
     if (result.done) yield* updated(result.listed)
     if (result.scope) yield* Scope.close(result.scope, Exit.void)
     if (result.generation) yield* consume(id, result.generation)
+    // Release after the cancelled job's work is interrupted, once, then wake any queued admission.
+    if (result.release) yield* releaseChildSlot(result.release)
     // Resolve acknowledgement only after closing the scope so active work is interrupted, not completed.
     if (result.acknowledged) yield* Deferred.succeed(result.acknowledged, undefined)
     if (result.held) yield* Deferred.succeed(result.held, undefined)
@@ -1182,6 +1363,97 @@ export const make = Effect.gen(function* () {
     Effect.uninterruptible,
   )
 
+  const wakeSlot = (changed: Deferred.Deferred<void> | undefined) =>
+    changed === undefined ? Effect.void : Deferred.succeed(changed, undefined).pipe(Effect.asVoid)
+
+  const releaseSlotTokenEffect = (parentID: SessionSchema.ID, token: number) =>
+    SynchronizedRef.modify(slots, (state) => {
+      const result = releaseSlotToken(state, parentID, token)
+      return [{ changed: result.changed }, result.state] as const
+    }).pipe(Effect.flatMap((result) => wakeSlot(result.changed)))
+
+  const releaseChildSlot = (childID: string) =>
+    SynchronizedRef.modify(slots, (state) => {
+      const result = releaseSlotChild(state, childID)
+      return [{ changed: result.changed }, result.state] as const
+    }).pipe(Effect.flatMap((result) => wakeSlot(result.changed)))
+
+  const reserveSubagentSlot: Interface["reserveSubagentSlot"] = Effect.fnUntraced(function* (parentID, childID) {
+    yield* SynchronizedRef.update(slots, (state) => reserveSlotChild(state, parentID, childID))
+  })
+
+  const releaseSubagentSlot: Interface["releaseSubagentSlot"] = Effect.fnUntraced(function* (childID) {
+    const active = (yield* SynchronizedRef.get(state.jobs)).get(childID)
+    if (
+      active?.info.type === "subagent" &&
+      active.recovery?.kind === "subagent" &&
+      active.info.status === "running"
+    )
+      return
+    yield* releaseChildSlot(childID)
+  })
+
+  const subagentSlots: Interface["subagentSlots"] = Effect.fnUntraced(function* (parentID) {
+    return slotStats(yield* SynchronizedRef.get(slots), parentID)
+  })
+
+  const admitSubagent: Interface["admitSubagent"] = Effect.fn("Job.admitSubagent")(function* (input) {
+    let held: SubagentLease | undefined
+    return yield* Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        while (true) {
+          if (input.pending !== undefined && (yield* restore(input.pending)))
+            return yield* Effect.fail(SubagentLimits.limitError("cancelled", 0))
+          if (input.closed !== undefined && (yield* restore(input.closed)))
+            return yield* Effect.fail(SubagentLimits.limitError("cancelled", 0))
+          const limits = yield* restore(input.limits)
+          const outcome = yield* SynchronizedRef.modify(slots, (state) => {
+            const result = attemptSlotAdmit(state, input.parentID, input.childID, limits)
+            return [result.outcome, result.state] as const
+          })
+          if (outcome.type === "reused") {
+            const lease: SubagentLease = {
+              parentID: input.parentID,
+              childID: input.childID,
+              reused: true,
+              release: Effect.void,
+            }
+            held = lease
+            return lease
+          }
+          if (outcome.type === "disabled") return yield* Effect.fail(SubagentLimits.limitError("disabled", 0))
+          if (outcome.type === "conflict") return yield* Effect.fail(SubagentLimits.limitError("cancelled", 0))
+          if (outcome.type === "limit") return yield* Effect.fail(SubagentLimits.limitError("limit", outcome.limit))
+          if (outcome.type === "admitted") {
+            const lease: SubagentLease = {
+              parentID: input.parentID,
+              childID: input.childID,
+              reused: false,
+              release: releaseSlotTokenEffect(input.parentID, outcome.token),
+            }
+            held = lease
+            return lease
+          }
+          const racers = [
+            Deferred.await(outcome.changed).pipe(Effect.as("slot" as const)),
+            ...(input.cancel === undefined ? [] : [input.cancel.pipe(Effect.as("cancel" as const))]),
+            ...(input.refresh === undefined ? [] : [input.refresh().pipe(Effect.as("refresh" as const))]),
+          ]
+          const winner = yield* restore(
+            Effect.raceAll(racers).pipe(
+              Effect.ensuring(
+                SynchronizedRef.update(slots, (state) => removeSlotWaiter(state, input.parentID, outcome.waiter)),
+              ),
+            ),
+          )
+          if (winner === "cancel") return yield* Effect.fail(SubagentLimits.limitError("cancelled", 0))
+        }
+      }).pipe(
+        Effect.onInterrupt(() => Effect.suspend(() => (held === undefined ? Effect.void : held.release))),
+      ),
+    )
+  })
+
   // Called from inside Bus.publish's BEGIN IMMEDIATE commit callback: pure SQL only, never state.jobs.
   const recordSubagentReport: Interface["recordSubagentReport"] = Effect.fn("Job.recordSubagentReport")(
     function* (report) {
@@ -1238,6 +1510,10 @@ export const make = Effect.gen(function* () {
     cancelForegroundSubagent,
     recordSubagentReport,
     deleteBackgroundRow,
+    admitSubagent,
+    reserveSubagentSlot,
+    releaseSubagentSlot,
+    subagentSlots,
   })
 })
 

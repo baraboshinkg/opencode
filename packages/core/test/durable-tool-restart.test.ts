@@ -96,7 +96,7 @@ const makeWorld = (fullCodemode = true) =>
       await mkdir(path.join(root, "config"), { recursive: true })
       await Bun.write(
         path.join(root, "config", "opencode.json"),
-        JSON.stringify({ experimental: { background_subagents: true } }),
+        JSON.stringify({ experimental: { background_subagents: true, subagent_depth: 2 } }),
       )
     })
     const database = yield* Layer.build(Database.layer())

@@ -69,6 +69,7 @@ const pluginSupervisor = makeLocationNode({
   deps: [
     Agent.node,
     Config.node,
+    Database.node,
     Environment.node,
     FileAccess.node,
     Flag.node,
@@ -658,6 +659,7 @@ describe("subagent idle reports end to end", () => {
         const h = yield* harness({
           config: {
             permissions: [{ action: "*", resource: "*", effect: "allow" }],
+            experimental: { subagent_depth: 2 },
           },
         })
         const release = path.join(h.dir.path, "release")
@@ -1136,7 +1138,7 @@ describe("subagent synchronous execution end to end", () => {
     "nested synchronous subagents return each level's final answer inline",
     () =>
       Effect.gen(function* () {
-        const h = yield* harness()
+        const h = yield* harness({ config: { experimental: { subagent_depth: 2 } } })
         yield* h.llm.serve(
           script({
             reviewer: [

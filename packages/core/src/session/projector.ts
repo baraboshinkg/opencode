@@ -10,6 +10,7 @@ import { DatabaseBatch } from "../database/batch.js"
 import { Bus } from "../bus.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { Model } from "@opencode/schema/model"
+import { SubagentChild } from "../subagent-child.js"
 import { SessionCwdStore } from "./cwd-store.js"
 import { SessionEvent } from "./event.js"
 import { SessionMessage } from "./message.js"
@@ -196,7 +197,7 @@ const projectFork = Effect.fn("SessionProjector.projectFork")(function* (
       title: forkTitle(parent.title ?? undefined),
       agent: parent.agent,
       model: parent.model,
-      metadata: parent.metadata,
+      metadata: SubagentChild.writeStored(parent.metadata, undefined),
       permission: parent.permission,
       version: parent.version,
       cost: 0,
@@ -1028,7 +1029,10 @@ function projectSession(
             title: event.data.title,
             agent: event.data.agent,
             model: event.data.model,
-            metadata: SessionCwdStore.writeStored(event.data.metadata, undefined),
+            metadata: SubagentChild.writeStored(
+              SessionCwdStore.writeStored(SubagentChild.readStored(event.data.metadata).metadata, undefined),
+              undefined,
+            ),
             permission: event.data.permissions,
             version: event.data.version,
             time_created: event.created,
@@ -1071,9 +1075,11 @@ function projectSession(
       return setSession(db, event.data.sessionID, { title: event.data.title, time_updated: event.created })
     case SessionEvent.MetadataUpdated.type:
       return Effect.gen(function* () {
-        const existing = yield* SessionCwdStore.read(db, event.data.sessionID)
+        const existingCwd = yield* SessionCwdStore.read(db, event.data.sessionID)
+        const existingMarker = yield* SubagentChild.readMarker(db, event.data.sessionID)
+        const incoming = SubagentChild.readStored(SessionCwdStore.readStored(event.data.metadata).metadata).metadata
         yield* setSession(db, event.data.sessionID, {
-          metadata: SessionCwdStore.writeStored(event.data.metadata, existing),
+          metadata: SubagentChild.writeStored(SessionCwdStore.writeStored(incoming, existingCwd), existingMarker),
           time_updated: event.created,
         })
       })

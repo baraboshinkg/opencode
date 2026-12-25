@@ -3212,6 +3212,8 @@ export type ConfigEntry =
             | boolean
             | { model?: ConfigModelShort | { providerID: string; model: string; variant?: string } }
           subagent_depth?: number
+          subagent_concurrency?: number
+          subagent_over_limit?: "fail" | "wait"
           background_subagents?: boolean
           location_idle_timeout?: string | false
           machine_relays?: Array<string> | false

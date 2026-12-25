@@ -3,10 +3,15 @@ export * as SubagentTool from "./subagent.js"
 import { ToolFailure } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
-import { Effect, Option, Predicate, Schema, Scope } from "effect"
+import { Effect, Exit, Option, Predicate, Schema, Scope } from "effect"
 import { Agent } from "../../agent.js"
 import { BackgroundSubagents } from "../../background-subagents.js"
+import { Bus } from "../../bus.js"
 import { Config } from "../../config.js"
+import { Database } from "../../database/database.js"
+import { SubagentAdmission } from "../../subagent-admission.js"
+import { SubagentChild } from "../../subagent-child.js"
+import { SubagentLimits } from "../../subagent-limits.js"
 import { Job } from "../../job.js"
 import { Model } from "../../model.js"
 import { Permission } from "../../permission.js"
@@ -79,15 +84,18 @@ export const description = (wait: boolean, join = false) =>
         : "For background work, keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.",
     "New child sessions start with fresh context, so include all relevant context and instructions when you don't pass a sessionID.",
     "Pass the returned sessionID to continue that specific child conversation. A follow-up to a running child joins its current run.",
+    "When the parent's subagent concurrency limit is full, the call fails or waits for a slot before starting a child.",
   ].join("\n")
 
 export const Plugin = {
   id: "opencode.tool.subagent",
   effect: Effect.fn("SubagentTool.Plugin")(function* (ctx: Context) {
     const sessions = yield* Session.Service
+    const db = (yield* Database.Service).db
     const jobs = yield* Job.Service
     const agents = yield* Agent.Service
     const config = yield* Config.Service
+    const bus = yield* Bus.Service
     const flags = yield* Flag.Service
     const permission = yield* Permission.Service
     const models = yield* Model.Service
@@ -128,9 +136,13 @@ export const Plugin = {
                     ),
                   ),
               )
+              const entries = yield* abortable(config.entries())
+              const limits = SubagentLimits.resolve(entries)
+              if (limits.concurrency === 0)
+                return yield* new ToolFailure({ message: "Subagent concurrency limit reached (0)." })
               const policy = BackgroundSubagents.resolve({
                 metadata: parent.metadata,
-                entries: yield* abortable(config.entries()),
+                entries,
                 env: process.env,
               })
               if (requestedBackground && !policy.enabled)
@@ -213,6 +225,26 @@ export const Plugin = {
                   ? Model.Ref.make({ id: parent.model.id, providerID: parent.model.providerID })
                   : parent.model
               const model = override ?? agent.model ?? inherited
+              const childID = existing?.id ?? SessionSchema.ID.create()
+              // Admission happens before the child exists. A follow-up to a running child reuses its slot.
+              const lease = yield* jobs
+                .admitSubagent({
+                  parentID: parent.id,
+                  childID,
+                  limits: SubagentAdmission.limits(config),
+                  pending: SubagentAdmission.pendingCancel(context.cancel),
+                  cancel: SubagentAdmission.cancelSignal(context.cancel, bus, parent.id),
+                  closed: SubagentAdmission.parentClosed(sessions, parent.id),
+                  refresh: SubagentAdmission.refresh(config, bus),
+                })
+                .pipe(
+                  Effect.mapError(
+                    (error) =>
+                      new ToolFailure({
+                        message: error.reason === "cancelled" ? "Subagent cancelled" : error.message,
+                      }),
+                  ),
+                )
 
               // Creation, admission and Job.start form one uninterruptible step: once a child exists
               // its prompt and job must exist too, so a shutdown or stop never leaves an orphan child.
@@ -220,16 +252,20 @@ export const Plugin = {
               // stays open an explicit stop cancels the job through the call-level cleanup, and when
               // the owning scope closes for shutdown the job keeps its child claim for native recovery.
               // A background job keeps its durable lifecycle.
+              let handedOff = false
               const launched = yield* Effect.uninterruptible(
                 Effect.gen(function* () {
                   const child =
                     existing ??
                     (yield* sessions
                       .create({
+                        id: childID,
                         parentID: context.sessionID,
                         title: input.description,
                         agent: agent.id,
                         model,
+                        metadata: parent.metadata,
+                        admitted: true,
                       })
                       .pipe(
                         Effect.mapError(
@@ -243,6 +279,13 @@ export const Plugin = {
                             }),
                         ),
                       ))
+                  // A follow-up to a linked child admits it into the parent's pool too; mark it durably so a restart
+                  // counts it the same as a child the subagent tool created.
+                  if (existing !== undefined && SubagentChild.sessionMarker(existing)?.admitted !== true) {
+                    const marker = { childID: existing.id, parentID: context.sessionID, admitted: true }
+                    yield* SubagentChild.writeMarker(db, existing.id, marker)
+                    SubagentChild.attachMarker(existing, marker)
+                  }
                   // A child that is not draining yet must be admitted without waking: the job's resume
                   // owns the start, so the period cannot run before its boundary is registered.
                   const running =
@@ -275,9 +318,14 @@ export const Plugin = {
                     background: requestedBackground,
                     join: joinFlag,
                   })
+                  handedOff = true
                   if (!requestedBackground) foregroundChildID = child.id
                   return { child, recovery, started }
-                }),
+                }).pipe(
+                  Effect.onExit((exit) =>
+                    Exit.isFailure(exit) && !handedOff ? lease.release.pipe(Effect.ignoreCause) : Effect.void,
+                  ),
+                ),
               )
 
               if (requestedBackground) {

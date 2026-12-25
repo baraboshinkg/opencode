@@ -2,6 +2,7 @@ export * as SessionExecution from "./execution.js"
 
 import { Cause, Clock, Context, Effect, Exit, Layer, Option } from "effect"
 import { Bus } from "../bus.js"
+import { CodeModeAgents } from "../codemode/agents.js"
 import { CodeModeJob } from "../codemode/job.js"
 import { Database } from "../database/database.js"
 import { Flag } from "../flag.js"
@@ -19,6 +20,7 @@ import { SessionSchema } from "./schema.js"
 import { SessionStore } from "./store.js"
 import { SessionSynthetic } from "./synthetic.js"
 import { toSessionError } from "./to-session-error.js"
+import { SubagentChild } from "../subagent-child.js"
 
 export interface Interface {
   /** Snapshots active execution owned by this process. */
@@ -228,6 +230,16 @@ export const layer = Layer.effect(
             // Claim the Job generation before cancelling it so the settlement commit owns its outbox row.
             const settlement = yield* subagentReport.prepare(sessionID, outcome)
             if (outcome.type === "interrupted") yield* jobs.cancel(sessionID)
+            // Release a restored foreground subagent child's slot exactly once at terminal settlement. A running
+            // subagent job keeps its slot until Job.settle; Code Mode children release through their wait/close paths.
+            // Automation runs and explicitly non-admitted linked children never reserved a slot, so they never release.
+            const settledSession = yield* store.get(sessionID)
+            if (
+              settledSession &&
+              SubagentChild.slotEligible(settledSession) &&
+              CodeModeAgents.sessionMarker(settledSession.id, settledSession.metadata) === undefined
+            )
+              yield* jobs.releaseSubagentSlot(sessionID)
             const publish: Effect.Effect<unknown> = publishTerminal(bus, sessionID, outcome, settlement.commit)
             // A claimed Job skips its own persistence. If both publications roll back, save
             // the idle summary, claim release and outbox together without the event.

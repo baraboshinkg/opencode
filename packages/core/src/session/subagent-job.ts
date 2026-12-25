@@ -1,6 +1,6 @@
 export * as SubagentJob from "./subagent-job.js"
 
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Exit, Layer } from "effect"
 import { Node } from "@opencode/util/effect/app-node"
 import type { LayerNode } from "@opencode/util/effect/layer-node"
 import { CodeModeAgents } from "../codemode/agents.js"
@@ -81,29 +81,33 @@ export function start(
 ) {
   const id = recovery.childSessionID
   const background = options?.background ?? true
-  return jobs.start({
-    id,
-    type: "subagent",
-    title: recovery.description,
-    metadata: options?.notificationID === undefined ? {} : undefined,
-    recovery,
-    notificationID: options?.notificationID,
-    background,
-    run: interruptOnCancel(
-      jobs,
-      execution,
+  return Effect.gen(function* () {
+    // Count an admitted or restored child in its parent's shared pool before its job can run.
+    yield* jobs.reserveSubagentSlot(recovery.parentSessionID, id)
+    return yield* jobs.start({
       id,
-    )(
-      Effect.gen(function* () {
-        yield* execution.resume(id, { continued: options?.continued })
-        // Held work keeps the job running across idle turns until its report is acknowledged or it is cancelled.
-        yield* jobs.awaitHeld(id)
-        if (!background && options?.result) return yield* options.result
-        return ""
-      }),
-    ),
-    cancel: cancelHook(jobs, execution, id, options?.stopTree),
-  })
+      type: "subagent",
+      title: recovery.description,
+      metadata: options?.notificationID === undefined ? {} : undefined,
+      recovery,
+      notificationID: options?.notificationID,
+      background,
+      run: interruptOnCancel(
+        jobs,
+        execution,
+        id,
+      )(
+        Effect.gen(function* () {
+          yield* execution.resume(id, { continued: options?.continued })
+          // Held work keeps the job running across idle turns until its report is acknowledged or it is cancelled.
+          yield* jobs.awaitHeld(id)
+          if (!background && options?.result) return yield* options.result
+          return ""
+        }),
+      ),
+      cancel: cancelHook(jobs, execution, id, options?.stopTree),
+    })
+  }).pipe(Effect.onExit((exit) => (Exit.isFailure(exit) ? jobs.releaseSubagentSlot(id) : Effect.void)))
 }
 
 /** The completed turn's final reply from the messages recorded after the call's boundary. */
@@ -141,21 +145,24 @@ export function rehydrate(
   },
 ) {
   const id = recovery.childSessionID
-  return jobs.rehydrate({
-    id,
-    type: "subagent",
-    title: recovery.description,
-    recovery,
-    notificationID: options.notificationID,
-    background: true,
-    held: true,
-    run: interruptOnCancel(
-      jobs,
-      execution,
+  return Effect.gen(function* () {
+    yield* jobs.reserveSubagentSlot(recovery.parentSessionID, id)
+    return yield* jobs.rehydrate({
       id,
-    )(jobs.awaitHeld(id).pipe(Effect.as(""))),
-    cancel: cancelHook(jobs, execution, id, options.stopTree),
-  })
+      type: "subagent",
+      title: recovery.description,
+      recovery,
+      notificationID: options.notificationID,
+      background: true,
+      held: true,
+      run: interruptOnCancel(
+        jobs,
+        execution,
+        id,
+      )(jobs.awaitHeld(id).pipe(Effect.as(""))),
+      cancel: cancelHook(jobs, execution, id, options.stopTree),
+    })
+  }).pipe(Effect.onExit((exit) => (Exit.isFailure(exit) ? jobs.releaseSubagentSlot(id) : Effect.void)))
 }
 
 const make = Effect.gen(function* () {

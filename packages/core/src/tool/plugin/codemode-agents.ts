@@ -31,6 +31,8 @@ import { SessionStore } from "../../session/store.js"
 import { SessionStopTree } from "../../session/stop-tree.js"
 import { toSessionError } from "../../session/to-session-error.js"
 import { Skill } from "../../skill.js"
+import { SubagentAdmission } from "../../subagent-admission.js"
+import { SubagentLimits } from "../../subagent-limits.js"
 import { CodeModeWorker } from "./codemode-worker.js"
 import { resolveModelRef } from "./subagent.js"
 import skillContent from "./codemode-agents.md" with { type: "text" }
@@ -69,6 +71,7 @@ export const Plugin = {
     const flags = yield* Flag.Service
     const agents = yield* Agent.Service
     const config = yield* Config.Service
+    const bus = yield* Bus.Service
     const permission = yield* Permission.Service
     const models = yield* Model.Service
     const registry = yield* CodeModeAgents.Service
@@ -347,6 +350,7 @@ export const Plugin = {
             .pipe(Effect.ignore)
         }
         yield* stopTree(childID).pipe(Effect.ignore)
+        yield* jobs.releaseSubagentSlot(childID)
         repl.forget(childID)
       })
 
@@ -378,6 +382,8 @@ export const Plugin = {
     ) =>
       Effect.gen(function* () {
         const parent = yield* sessions.get(execution.sessionID)
+        if (SubagentLimits.resolve(yield* config.entries()).concurrency === 0)
+          return yield* fail("Subagent concurrency limit reached (0).")
         const depth = yield* SubagentDepth.reached(parent, sessions, config)
         if (depth !== undefined)
           return yield* fail(
@@ -397,6 +403,19 @@ export const Plugin = {
         return { parent, info, model }
       })
 
+    const admitAgent = (parent: SessionSchema.Info, childID: SessionSchema.ID, execution: Execution) =>
+      jobs
+        .admitSubagent({
+          parentID: parent.id,
+          childID,
+          limits: SubagentAdmission.limits(config),
+          pending: SubagentAdmission.signalPending(execution.signal),
+          cancel: SubagentAdmission.cancelSignal(SubagentAdmission.abortSignal(execution.signal), bus, parent.id),
+          closed: SubagentAdmission.parentClosed(sessions, parent.id),
+          refresh: SubagentAdmission.refresh(config, bus),
+        })
+        .pipe(Effect.mapError((error) => new CodeModeAgents.CallError({ message: error.message, limit: false })))
+
     // Creates the child and wakes it, then returns the handle a resumed wait reconnects to.
     const startAgent = Effect.fn("CodeModeAgents.agent.start")(function* (
       input: CodeModeAgents.AgentInput,
@@ -405,6 +424,7 @@ export const Plugin = {
       const { parent, info, model } = yield* prepareChild(input, execution)
       const output = input.output
       const id = SessionSchema.ID.create()
+      const lease = yield* admitAgent(parent, id, execution)
       // Stored durably on the child so schema validation and restart handling never depend on process memory.
       // `kind: "agent"` marks a child whose script waits on it durably, and `runID` names the exact run whose wait
       // reconnects to it: a restart keeps it only when that run resumes.
@@ -420,24 +440,38 @@ export const Plugin = {
               wrapped: output.wrapped,
             }),
       }
-      const child = yield* sessions.create({
-        id,
-        parentID: parent.id,
-        title: input.label ?? title(input.prompt),
-        agent: info.id,
-        model,
-        metadata: { ...(parent.metadata ?? {}), [CodeModeAgents.METADATA_KEY]: marker },
-        // Deny-by-default subagents such as `explore` strip tools outside their allowlist; let them return their
-        // structured answer.
-        permissions: [
-          ...(parent.permissions ?? []),
-          ...(output === undefined ? [] : [{ action: OUTPUT_TOOL, resource: "*", effect: "allow" as const }]),
-        ],
-      })
-      // Wake it now, so it keeps running while the script waits, and across a suspend.
-      const join = subagentJoin()
-      yield* sessions.prompt({ sessionID: child.id, text: frame(input.prompt, output !== undefined, join) })
-      return { childSessionID: child.id }
+      let handedOff = false
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const child = yield* sessions.create({
+            id,
+            parentID: parent.id,
+            title: input.label ?? title(input.prompt),
+            agent: info.id,
+            model,
+            metadata: {
+              ...(parent.metadata ?? {}),
+              [CodeModeAgents.METADATA_KEY]: marker,
+            },
+            admitted: true,
+            // Deny-by-default subagents such as `explore` strip tools outside their allowlist; let them return their
+            // structured answer.
+            permissions: [
+              ...(parent.permissions ?? []),
+              ...(output === undefined ? [] : [{ action: OUTPUT_TOOL, resource: "*", effect: "allow" as const }]),
+            ],
+          })
+          // Wake it now, so it keeps running while the script waits, and across a suspend.
+          const join = subagentJoin()
+          yield* sessions.prompt({ sessionID: child.id, text: frame(input.prompt, output !== undefined, join) })
+          handedOff = true
+          return { childSessionID: child.id }
+        }).pipe(
+          Effect.onExit((exit) =>
+            Exit.isFailure(exit) && !handedOff ? lease.release.pipe(Effect.ignoreCause) : Effect.void,
+          ),
+        ),
+      )
     })
 
     // Reconnects to the child and reads its result. The child outlives this process, so a resumed wait starts from
@@ -621,6 +655,7 @@ export const Plugin = {
     ): Effect.fn.Return<CodeModeAgents.Worker, unknown> {
       const { parent, info, model } = yield* prepareChild(input, execution)
       const id = SessionSchema.ID.create()
+      const lease = yield* admitAgent(parent, id, execution)
       const markerFor = (output?: CodeModeAgents.Output, closed?: boolean): Record<string, Schema.Json> => ({
         childID: id,
         structured: output !== undefined,
@@ -628,8 +663,9 @@ export const Plugin = {
         ...(output === undefined ? {} : { schema: output.json as Schema.Json, wrapped: output.wrapped }),
         ...(closed === true ? { closed: true } : {}),
       })
-      // Uninterruptible once validation and permissions pass so session creation, live registration, mailbox startup,
-      // and caller scope cleanup happen with no interruption boundary in between.
+      // Uninterruptible once validation, admission and permissions pass so session creation, live registration,
+      // mailbox startup, and caller scope cleanup happen with no interruption boundary in between.
+      let handedOff = false
       return yield* Effect.uninterruptible(
         Effect.gen(function* () {
           const child = yield* sessions.create({
@@ -639,7 +675,11 @@ export const Plugin = {
             agent: info.id,
             model,
             // Stored permanently on the child so schema validation, read-only guards, and restart cleanup never lose it.
-            metadata: { ...(parent.metadata ?? {}), [CodeModeAgents.METADATA_KEY]: markerFor(undefined) },
+            metadata: {
+              ...(parent.metadata ?? {}),
+              [CodeModeAgents.METADATA_KEY]: markerFor(undefined),
+            },
+            admitted: true,
             // Deny-by-default subagents such as `explore` strip tools outside their allowlist; let workers return
             // structured answers on any ask() turn.
             permissions: [...(parent.permissions ?? []), { action: OUTPUT_TOOL, resource: "*", effect: "allow" }],
@@ -800,12 +840,18 @@ export const Plugin = {
               Effect.gen(function* () {
                 yield* setMarker(undefined, true).pipe(Effect.ignore)
                 yield* stopTree(child.id).pipe(Effect.ignore)
+                yield* jobs.releaseSubagentSlot(child.id)
               }),
             callError,
           })
           if (input.onStart !== undefined) yield* input.onStart(worker)
+          handedOff = true
           return worker
-        }),
+        }).pipe(
+          Effect.onExit((exit) =>
+            Exit.isFailure(exit) && !handedOff ? lease.release.pipe(Effect.ignoreCause) : Effect.void,
+          ),
+        ),
       )
     })
 

@@ -49,6 +49,7 @@ import { ThinkingSignature } from "./thinking-signature.js"
 import { SessionBlob } from "./blob.js"
 import type { AttachmentPaths } from "./runner/to-llm-message.js"
 import { SubagentDepth } from "./subagent-depth.js"
+import { SubagentLimits } from "../subagent-limits.js"
 
 export interface Selection {
   readonly session: SessionSchema.Info
@@ -234,7 +235,8 @@ const layer = Layer.effect(
       const available = modelTools({ model: policyModel, websearch: hasWebSearch, fullCodeMode: mode.full })
       const delegate =
         !Permission.Policy.isActionDenied(policy, "subagent") &&
-        (yield* SubagentDepth.reached(session, store, config)) === undefined
+        (yield* SubagentDepth.reached(session, store, config)) === undefined &&
+        SubagentLimits.concurrency(yield* config.entries()) !== 0
       if (!delegate) available.hidden.add("subagent")
       const tools = yield* registry.snapshot(policy, {
         mode,

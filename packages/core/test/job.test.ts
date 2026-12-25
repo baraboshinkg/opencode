@@ -21,12 +21,13 @@ import { Integration } from "@opencode/core/integration"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { eq, like } from "drizzle-orm"
-import { Cause, DateTime, Deferred, Effect, Exit, Fiber, Schema, Scope, Stream } from "effect"
+import { Cause, DateTime, Deferred, Effect, Exit, Fiber, Ref, Schedule, Schema, Scope, Stream } from "effect"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionTable } from "@opencode/core/session/sql"
 import { SessionSchema } from "@opencode/core/session/schema"
 import { Project } from "@opencode/core/project"
 import { ProjectTable } from "@opencode/core/project/sql"
+import { SubagentLimits } from "@opencode/core/subagent-limits"
 import { AbsolutePath } from "@opencode/core/schema"
 import { testEffect } from "./lib/effect"
 
@@ -1439,3 +1440,267 @@ it.live("lets an already backgrounded subagent job finish after policy is disabl
     yield* jobs.completeBackground(job.notificationID)
   }),
 )
+
+describe("Job subagent slots", () => {
+  type Extra = {
+    readonly cancel?: Effect.Effect<void>
+    readonly refresh?: () => Effect.Effect<void>
+  }
+  const admit = (
+    jobs: Job.Interface,
+    input: {
+      readonly parentID: SessionSchema.ID
+      readonly childID: string
+      readonly limits: SubagentLimits.Limits
+    } & Extra,
+  ) =>
+    jobs.admitSubagent({
+      parentID: input.parentID,
+      childID: input.childID,
+      limits: Effect.succeed(input.limits),
+      ...(input.cancel === undefined ? {} : { cancel: input.cancel }),
+      ...(input.refresh === undefined ? {} : { refresh: input.refresh }),
+    })
+  const waitForSlots = (
+    jobs: Job.Interface,
+    parentID: SessionSchema.ID,
+    expected: { readonly active: number; readonly waiting: number },
+  ) =>
+    jobs.subagentSlots(parentID).pipe(
+      Effect.repeat({
+        until: (stats) => stats.active === expected.active && stats.waiting === expected.waiting,
+        times: 200,
+        schedule: Schedule.spaced(5),
+      }),
+      Effect.timeout("2 seconds"),
+    )
+
+  it.live("enforces defaults, zero-disabled, fail limits, and independent parent pools", () =>
+    Effect.gen(function* () {
+      const jobs = yield* Job.Service
+      const parentA = SessionSchema.ID.make("ses_slot_pool_a")
+      const parentB = SessionSchema.ID.make("ses_slot_pool_b")
+      const unlimited = { concurrency: -1, overLimit: "fail" as const }
+
+      const first = yield* admit(jobs, { parentID: parentA, childID: "slot_a1", limits: unlimited })
+      const second = yield* admit(jobs, { parentID: parentA, childID: "slot_a2", limits: unlimited })
+      expect(yield* jobs.subagentSlots(parentA)).toEqual({ active: 2, waiting: 0 })
+      expect(yield* jobs.subagentSlots(parentB)).toEqual({ active: 0, waiting: 0 })
+
+      const reused = yield* admit(jobs, {
+        parentID: parentA,
+        childID: "slot_a1",
+        limits: { concurrency: 1, overLimit: "fail" },
+      })
+      expect(reused).toMatchObject({ parentID: parentA, childID: "slot_a1", reused: true })
+      expect(yield* jobs.subagentSlots(parentA)).toEqual({ active: 2, waiting: 0 })
+      yield* reused.release
+      expect(yield* jobs.subagentSlots(parentA)).toEqual({ active: 2, waiting: 0 })
+
+      yield* first.release
+      yield* first.release
+      expect(yield* jobs.subagentSlots(parentA)).toEqual({ active: 1, waiting: 0 })
+      yield* second.release
+      expect(yield* jobs.subagentSlots(parentA)).toEqual({ active: 0, waiting: 0 })
+
+      const disabled = yield* Effect.flip(
+        admit(jobs, {
+          parentID: parentA,
+          childID: "slot_disabled",
+          limits: { concurrency: 0, overLimit: "fail" },
+        }),
+      )
+      expect(disabled).toMatchObject({
+        reason: "disabled",
+        limit: 0,
+        message: "Subagent concurrency limit reached (0).",
+      })
+
+      const limited = { concurrency: 1, overLimit: "fail" as const }
+      const only = yield* admit(jobs, { parentID: parentA, childID: "slot_a3", limits: limited })
+      const blocked = yield* Effect.flip(
+        admit(jobs, { parentID: parentA, childID: "slot_a4", limits: limited }),
+      )
+      expect(blocked).toMatchObject({
+        reason: "limit",
+        limit: 1,
+        message: "Subagent concurrency limit reached (1).",
+      })
+      expect(yield* jobs.subagentSlots(parentA)).toEqual({ active: 1, waiting: 0 })
+
+      const independent = yield* admit(jobs, { parentID: parentB, childID: "slot_b1", limits: limited })
+      expect(yield* jobs.subagentSlots(parentA)).toEqual({ active: 1, waiting: 0 })
+      expect(yield* jobs.subagentSlots(parentB)).toEqual({ active: 1, waiting: 0 })
+      yield* only.release
+      yield* independent.release
+      expect(yield* jobs.subagentSlots(parentA)).toEqual({ active: 0, waiting: 0 })
+      expect(yield* jobs.subagentSlots(parentB)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  it.live("queues waiters in memory, cancels them before creation, and re-evaluates refreshed limits", () =>
+    Effect.gen(function* () {
+      const jobs = yield* Job.Service
+      const parentID = SessionSchema.ID.make("ses_slot_wait_parent")
+      const waiting = { concurrency: 1, overLimit: "wait" as const }
+      const active = yield* admit(jobs, { parentID, childID: "queued_active", limits: waiting })
+
+      const cancel = yield* Deferred.make<void>()
+      const cancelledFiber = yield* admit(jobs, {
+        parentID,
+        childID: "queued_cancel",
+        limits: waiting,
+        cancel: Deferred.await(cancel),
+      }).pipe(Effect.forkChild({ startImmediately: true }))
+      yield* waitForSlots(jobs, parentID, { active: 1, waiting: 1 })
+      yield* Deferred.succeed(cancel, undefined)
+      const cancelled = yield* Fiber.join(cancelledFiber).pipe(Effect.flip)
+      expect(cancelled).toMatchObject({
+        reason: "cancelled",
+        message: "Subagent cancelled while waiting for a concurrency slot.",
+      })
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 1, waiting: 0 })
+
+      const interruptedFiber = yield* admit(jobs, {
+        parentID,
+        childID: "queued_interrupted",
+        limits: waiting,
+      }).pipe(Effect.forkChild({ startImmediately: true }))
+      yield* waitForSlots(jobs, parentID, { active: 1, waiting: 1 })
+      yield* Fiber.interrupt(interruptedFiber)
+      yield* waitForSlots(jobs, parentID, { active: 1, waiting: 0 })
+
+      const queuedFiber = yield* admit(jobs, {
+        parentID,
+        childID: "queued_wake",
+        limits: waiting,
+      }).pipe(Effect.forkChild({ startImmediately: true }))
+      yield* waitForSlots(jobs, parentID, { active: 1, waiting: 1 })
+      yield* active.release
+      const queued = yield* Fiber.join(queuedFiber).pipe(Effect.timeout("2 seconds"))
+      expect(queued).toMatchObject({ parentID, childID: "queued_wake", reused: false })
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 1, waiting: 0 })
+      yield* queued.release
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+
+      const holder = yield* admit(jobs, {
+        parentID,
+        childID: "queued_holder",
+        limits: { concurrency: 1, overLimit: "fail" },
+      })
+      const refresh = yield* Deferred.make<void>()
+      const settings = yield* Ref.make<SubagentLimits.Limits>({ concurrency: 1, overLimit: "wait" })
+      const refreshedFiber = yield* jobs
+        .admitSubagent({
+          parentID,
+          childID: "queued_refresh",
+          limits: Ref.get(settings),
+          refresh: () => Deferred.await(refresh),
+        })
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* waitForSlots(jobs, parentID, { active: 1, waiting: 1 })
+      yield* Ref.set(settings, { concurrency: -1, overLimit: "fail" as const })
+      yield* Deferred.succeed(refresh, undefined)
+      const refreshed = yield* Fiber.join(refreshedFiber).pipe(Effect.timeout("2 seconds"))
+      expect(refreshed).toMatchObject({ parentID, childID: "queued_refresh", reused: false })
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 2, waiting: 0 })
+      yield* refreshed.release
+      yield* holder.release
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  it.live("counts restored jobs before admission and releases slots once on settle, error, or cancel", () =>
+    Effect.gen(function* () {
+      const jobs = yield* Job.Service
+      const parentID = SessionSchema.ID.make("ses_slot_release_parent")
+      const recovery = (childID: SessionSchema.ID) => ({
+        kind: "subagent" as const,
+        parentSessionID: parentID,
+        childSessionID: childID,
+        agent: "reviewer",
+        description: "slot work",
+      })
+
+      const restoredID = SessionSchema.ID.make("ses_slot_restored_child")
+      yield* jobs.reserveSubagentSlot(parentID, restoredID)
+      yield* jobs.reserveSubagentSlot(parentID, restoredID)
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 1, waiting: 0 })
+      expect(
+        yield* Effect.flip(
+          admit(jobs, {
+            parentID,
+            childID: "new_while_restored",
+            limits: { concurrency: 1, overLimit: "fail" },
+          }),
+        ),
+      ).toMatchObject({ reason: "limit", limit: 1 })
+
+      const gate = yield* Deferred.make<void>()
+      yield* jobs.start({
+        id: restoredID,
+        type: "subagent",
+        recovery: recovery(restoredID),
+        run: Deferred.await(gate).pipe(Effect.as("restored done")),
+      })
+      yield* jobs.releaseSubagentSlot(restoredID)
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 1, waiting: 0 })
+      yield* Deferred.succeed(gate, undefined)
+      expect(yield* jobs.wait({ id: restoredID })).toMatchObject({
+        timedOut: false,
+        info: { status: "completed", output: "restored done" },
+      })
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+      yield* jobs.releaseSubagentSlot(restoredID)
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+
+      const cancelID = SessionSchema.ID.make("ses_slot_cancel_child")
+      yield* jobs.reserveSubagentSlot(parentID, cancelID)
+      const cancelGate = yield* Deferred.make<void>()
+      yield* jobs.start({
+        id: cancelID,
+        type: "subagent",
+        recovery: recovery(cancelID),
+        run: Deferred.await(cancelGate).pipe(Effect.as("cancel done")),
+      })
+      yield* jobs.cancel(cancelID)
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+      yield* jobs.releaseSubagentSlot(cancelID)
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+      yield* Deferred.succeed(cancelGate, undefined)
+      expect(yield* jobs.wait({ id: cancelID })).toMatchObject({
+        timedOut: false,
+        info: { status: "cancelled" },
+      })
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+
+      const errorID = SessionSchema.ID.make("ses_slot_error_child")
+      yield* jobs.reserveSubagentSlot(parentID, errorID)
+      yield* jobs.start({
+        id: errorID,
+        type: "subagent",
+        recovery: recovery(errorID),
+        run: Effect.fail(new Error("slot boom")),
+      })
+      expect(yield* jobs.wait({ id: errorID })).toMatchObject({
+        timedOut: false,
+        info: { status: "error" },
+      })
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+      yield* jobs.releaseSubagentSlot(errorID)
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+
+      const lease = yield* admit(jobs, {
+        parentID,
+        childID: "admitted_child",
+        limits: { concurrency: 1, overLimit: "fail" },
+      })
+      yield* jobs.reserveSubagentSlot(parentID, "admitted_child")
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 1, waiting: 0 })
+      yield* jobs.releaseSubagentSlot("admitted_child")
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+      yield* lease.release
+      expect(yield* jobs.subagentSlots(parentID)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+})

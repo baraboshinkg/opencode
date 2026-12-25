@@ -26,7 +26,7 @@ import { ConfigPermissionV1 } from "../v1/config/permission.js"
 import { ConfigPluginV1 } from "../v1/config/plugin.js"
 import { ConfigProviderV1 } from "../v1/config/provider.js"
 import { ConfigMigrateV1 } from "../v1/config/migrate.js"
-import { PositiveInt } from "../schema.js"
+import { NonNegativeInt, PositiveInt } from "../schema.js"
 
 export interface Diagnostic {
   readonly kind: "conflict" | "invalid" | "removed" | "unsupported"
@@ -43,7 +43,7 @@ export type Result =
   | { readonly type: "rejected"; readonly diagnostics: readonly Diagnostic[] }
 
 const options = { errors: "all", onExcessProperty: "ignore" } as const
-const unsupportedTopLevel = ["logLevel", "server", "subagent_depth", "layout"] as const
+const unsupportedTopLevel = ["logLevel", "server", "layout"] as const
 const unsupportedExperimental = [
   "disable_paste_summary",
   "batch_tool",
@@ -499,6 +499,11 @@ function normalizeExperimental(
   diagnostics: Diagnostic[],
 ) {
   const result: Record<string, unknown> = {}
+  // V1 kept subagent_depth at the top level; the native setting lives under experimental. Combine both,
+  // retaining the native value when they differ.
+  const legacyDepth = own(input, "subagent_depth")
+    ? decodeValue(NonNegativeInt, input.subagent_depth, ["subagent_depth"], diagnostics)
+    : undefined
   if (own(input, "experimental")) {
     if (!isRecord(input.experimental)) invalid(["experimental"], diagnostics)
     if (isRecord(input.experimental)) {
@@ -521,6 +526,11 @@ function normalizeExperimental(
         if (value !== undefined) result[key] = value
       })
     }
+  }
+  if (legacyDepth !== undefined) {
+    const nativeDepth = result.subagent_depth
+    if (nativeDepth === undefined) result.subagent_depth = legacyDepth
+    else if (!isDeepStrictEqual(nativeDepth, legacyDepth)) conflict(["experimental", "subagent_depth"], diagnostics)
   }
   if (Object.keys(result).length || (isRecord(input.experimental) && !Object.keys(input.experimental).length))
     encoded.experimental = result

@@ -35,7 +35,9 @@ import { SubagentJob } from "@opencode/core/session/subagent-job"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
+import { CodeModeAgents } from "@opencode/core/codemode/agents"
 import { Permission } from "@opencode/core/permission"
+import { SubagentChild } from "@opencode/core/subagent-child"
 import { SubagentTool } from "@opencode/core/tool/plugin/subagent"
 import { Tool } from "@opencode/core/tool"
 import { tmpdirScoped } from "./fixture/tmpdir"
@@ -127,7 +129,9 @@ const subagentPluginSupervisor = makeLocationNode({
   ),
   deps: [
     Agent.node,
+    Bus.node,
     Config.node,
+    Database.node,
     Flag.node,
     Model.node,
     Permission.node,
@@ -492,6 +496,11 @@ describe("SubagentTool", () => {
           const sessions = yield* Session.Service
           const root = yield* sessions.create({ location })
           const parent = yield* sessions.create({ parentID: root.id, title: "parent" })
+          expect(SubagentChild.sessionMarker(parent)).toEqual({
+            childID: parent.id,
+            parentID: root.id,
+            admitted: false,
+          })
           yield* withSubagent(parent.location)
           const locations = yield* LocationServiceMap.Service
           const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
@@ -520,10 +529,61 @@ describe("SubagentTool", () => {
     ),
   )
 
-  it.live("allows two levels of subagents by default", () =>
+  it.live("uses effective depth 1 when no depth key is configured", () =>
     tmpdirScoped().pipe(
       Effect.flatMap((dir) =>
         Effect.gen(function* () {
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const root = yield* sessions.create({ location, model: parentModel })
+          const parent = yield* sessions.create({ parentID: root.id, title: "parent", model: parentModel })
+          yield* withSubagent(parent.location)
+          const locations = yield* LocationServiceMap.Service
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+          expect(
+            yield* executeTool(registry, {
+              sessionID: parent.id,
+              ...toolIdentity,
+              call: {
+                type: "tool-call",
+                id: "call-default-depth",
+                name: SubagentTool.name,
+                input: { agent: "reviewer", description: "nested", prompt: "too deep" },
+              },
+            }),
+          ).toEqual({
+            status: "error",
+            error: {
+              type: "tool.execution",
+              message: expect.stringContaining("Subagent depth limit reached (1)"),
+            },
+          })
+          expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(0)
+          expect(
+            yield* executeTool(registry, {
+              sessionID: root.id,
+              ...toolIdentity,
+              call: {
+                type: "tool-call",
+                id: "call-default-depth-root",
+                name: SubagentTool.name,
+                input: { agent: "reviewer", description: "allowed", prompt: "allowed at depth 1" },
+              },
+            }),
+          ).toMatchObject({ status: "completed", metadata: { status: "completed" } })
+          expect((yield* sessions.list({ parentID: root.id })).data).toHaveLength(2)
+        }),
+      ),
+    ),
+  )
+
+  it.live("allows two levels of subagents when configured", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify({ experimental: { subagent_depth: 2 } })),
+          )
           const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
           const sessions = yield* Session.Service
           const root = yield* sessions.create({ location })
@@ -574,6 +634,9 @@ describe("SubagentTool", () => {
     tmpdirScoped().pipe(
       Effect.flatMap((dir) =>
         Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify({ experimental: { subagent_depth: 2 } })),
+          )
           const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
           const sessions = yield* Session.Service
           const agent = Agent.ID.make("general")
@@ -879,6 +942,11 @@ describe("SubagentTool", () => {
             agent: Agent.ID.make("fallback"),
             model: parentModel,
           })
+          expect(SubagentChild.sessionMarker(switched)).toEqual({
+            childID: switched.id,
+            parentID: parent.id,
+            admitted: false,
+          })
           yield* withSubagent(parent.location)
           const locations = yield* LocationServiceMap.Service
           const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
@@ -939,6 +1007,12 @@ describe("SubagentTool", () => {
           expect(yield* sessions.get(switched.id)).toMatchObject({
             agent: "reviewer",
             model: childModel,
+          })
+          // The follow-up admits the linked child into the parent pool with a durable marker.
+          expect(SubagentChild.sessionMarker(yield* sessions.get(switched.id))).toEqual({
+            childID: switched.id,
+            parentID: parent.id,
+            admitted: true,
           })
           // Switching to an agent without a configured model keeps the child's current model.
           expect(yield* call(switched.id, "call-modelless-switch", "fallback")).toMatchObject({
@@ -1220,15 +1294,18 @@ describe("SubagentTool reporting", () => {
       expect(reports).toEqual([])
       expect(yield* (yield* Job.Service).pendingBackground).toEqual([])
       expect(yield* (yield* Job.Service).backgroundJobs).toEqual([])
+      expect(yield* (yield* Job.Service).subagentSlots(fixture.parent.id)).toEqual({ active: 0, waiting: 0 })
       expect((yield* fixture.sessions.list({ parentID: fixture.parent.id })).data).toHaveLength(1)
     }),
   )
 })
 
 describe("SubagentTool synchronous execution", () => {
-  const syncFixture = () =>
+  const syncFixture = (config?: Record<string, unknown>) =>
     Effect.gen(function* () {
       const dir = yield* tmpdirScoped()
+      if (config !== undefined)
+        yield* Effect.promise(() => Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify(config)))
       const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
       const sessions = yield* Session.Service
       const parent = yield* sessions.create({ location, model: parentModel })
@@ -1273,6 +1350,11 @@ describe("SubagentTool synchronous execution", () => {
         const children = (yield* f.sessions.list({ parentID: f.parent.id })).data
         expect(children).toHaveLength(1)
         expect(children[0]).toMatchObject({ id: childID, parentID: f.parent.id })
+        expect(SubagentChild.sessionMarker(children[0]!)).toEqual({
+          childID,
+          parentID: f.parent.id,
+          admitted: true,
+        })
         expect(
           (yield* f.sessions.inbox(f.parent.id)).filter(
             (item) => item.type === "synthetic" && item.payload.metadata?.source === "subagent",
@@ -1289,6 +1371,170 @@ describe("SubagentTool synchronous execution", () => {
       }),
     )
   }
+
+  completionIt.live("disables subagent creation with concurrency 0 before creating a child", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture({ experimental: { subagent_concurrency: 0 } })
+      const result = yield* f.call("call-sync-zero-disabled")
+      expect(result).toEqual({
+        status: "error",
+        error: { type: "tool.execution", message: "Subagent concurrency limit reached (0)." },
+      })
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toEqual([])
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
+
+  completionIt.live("fails a second concurrent subagent without creating a child and reuses the slot for a follow-up", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture({ experimental: { subagent_concurrency: 1, subagent_over_limit: "fail" } })
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      yield* llm.push(TestLLM.text("first answer", "first"), TestLLM.text("follow-up answer", "followup"))
+
+      const first = yield* f
+        .call("call-limit-first")
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 1, waiting: 0 })
+      const children = (yield* f.sessions.list({ parentID: f.parent.id })).data
+      expect(children).toHaveLength(1)
+      const childID = children[0]!.id
+
+      const blocked = yield* f.call("call-limit-second", { prompt: "second must not create a child" })
+      expect(blocked).toEqual({
+        status: "error",
+        error: { type: "tool.execution", message: "Subagent concurrency limit reached (1)." },
+      })
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 1, waiting: 0 })
+
+      const followUp = yield* f
+        .call("call-limit-follow-up", { sessionID: childID, prompt: "continue active child" })
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Effect.repeat(
+        f.sessions.inbox(childID).pipe(
+          Effect.map((items) => items.some((item) => item.type === "user" && item.payload.text === "continue active child")),
+        ),
+        { until: (found) => found, times: 200, schedule: Schedule.spaced(20) },
+      ).pipe(Effect.timeout("2 seconds"))
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 1, waiting: 0 })
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+
+      yield* gate.release
+      const results = yield* Effect.all([Fiber.join(first), Fiber.join(followUp)]).pipe(Effect.timeout("4 seconds"))
+      for (const result of results) {
+        expect(result).toMatchObject({
+          status: "completed",
+          output: { sessionID: childID, status: "completed", output: "follow-up answer" },
+          metadata: { sessionID: childID, status: "completed" },
+        })
+      }
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 0, waiting: 0 })
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+    }),
+  )
+
+  completionIt.live("queues a second subagent waiting for the slot and cancels it before creating a child", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture({ experimental: { subagent_concurrency: 1, subagent_over_limit: "wait" } })
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      yield* llm.push(TestLLM.text("first answer", "first"), TestLLM.text("queued answer", "queued"))
+
+      const first = yield* f
+        .call("call-wait-first")
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 1, waiting: 0 })
+
+      const cancel = yield* Deferred.make<void>()
+      const cancelled = yield* f
+        .call("call-wait-cancel", { prompt: "cancel queued call" }, { cancel: Deferred.await(cancel) })
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Effect.repeat(
+        f.jobs.subagentSlots(f.parent.id).pipe(
+          Effect.map((stats) => stats.active === 1 && stats.waiting === 1),
+        ),
+        { until: (queued) => queued, times: 200, schedule: Schedule.spaced(10) },
+      ).pipe(Effect.timeout("2 seconds"))
+      yield* Deferred.succeed(cancel, undefined)
+      const cancelledResult = yield* Fiber.join(cancelled).pipe(Effect.timeout("2 seconds"))
+      expect(cancelledResult).toEqual({
+        status: "error",
+        error: { type: "tool.execution", message: "Subagent cancelled" },
+      })
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 1, waiting: 0 })
+
+      const queued = yield* f
+        .call("call-wait-second", { prompt: "queued child waits" })
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Effect.repeat(
+        f.jobs.subagentSlots(f.parent.id).pipe(
+          Effect.map((stats) => stats.active === 1 && stats.waiting === 1),
+        ),
+        { until: (waiting) => waiting, times: 200, schedule: Schedule.spaced(10) },
+      ).pipe(Effect.timeout("2 seconds"))
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
+
+      yield* gate.release
+      const firstResult = yield* Fiber.join(first).pipe(Effect.timeout("3 seconds"))
+      expect(firstResult).toMatchObject({ status: "completed", output: { status: "completed", output: "first answer" } })
+      const queuedResult = yield* Fiber.join(queued).pipe(Effect.timeout("4 seconds"))
+      expect(queuedResult).toMatchObject({
+        status: "completed",
+        output: { status: "completed", output: "queued answer" },
+      })
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(2)
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 0, waiting: 0 })
+      expect(yield* f.jobs.pendingBackground).toEqual([])
+      expect(yield* f.jobs.backgroundJobs).toEqual([])
+    }),
+  )
+
+  completionIt.live("cancels a queued subagent when its parent closes before creating a child", () =>
+    Effect.gen(function* () {
+      const f = yield* syncFixture({ experimental: { subagent_concurrency: 1, subagent_over_limit: "wait" } })
+      const llm = yield* TestLLM.Test
+      const gate = yield* llm.gate()
+      yield* llm.push(TestLLM.text("first answer", "first"))
+
+      const first = yield* f
+        .call("call-closed-first")
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* gate.started
+      const queued = yield* f
+        .call("call-closed-second", { prompt: "queued under closing parent" })
+        .pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Effect.repeat(
+        f.jobs.subagentSlots(f.parent.id).pipe(
+          Effect.map((stats) => stats.active === 1 && stats.waiting === 1),
+        ),
+        { until: (waiting) => waiting, times: 200, schedule: Schedule.spaced(10) },
+      ).pipe(Effect.timeout("2 seconds"))
+
+      const parent = yield* f.sessions.get(f.parent.id)
+      yield* f.sessions.setMetadata({
+        sessionID: parent.id,
+        metadata: CodeModeAgents.closedMetadata(parent.id, parent.metadata),
+      })
+      const queuedResult = yield* Fiber.join(queued).pipe(Effect.timeout("2 seconds"))
+      expect(queuedResult).toEqual({
+        status: "error",
+        error: { type: "tool.execution", message: "Subagent cancelled" },
+      })
+      expect((yield* f.sessions.list({ parentID: parent.id })).data).toHaveLength(1)
+      expect(yield* f.jobs.subagentSlots(parent.id)).toEqual({ active: 1, waiting: 0 })
+
+      yield* gate.release
+      const firstResult = yield* Fiber.join(first).pipe(Effect.timeout("3 seconds"))
+      expect(firstResult).toMatchObject({ status: "completed", output: { status: "completed", output: "first answer" } })
+      expect(yield* f.jobs.subagentSlots(parent.id)).toEqual({ active: 0, waiting: 0 })
+    }),
+  )
 
   completionIt.live("promotes the same foreground job and child and delivers one notice without a duplicate result", () =>
     Effect.gen(function* () {
@@ -1355,13 +1601,14 @@ describe("SubagentTool synchronous execution", () => {
 
   completionIt.live("promotes a running foreground child through a background tool call", () =>
     Effect.gen(function* () {
-      const f = yield* syncFixture()
+      const f = yield* syncFixture({ experimental: { subagent_concurrency: 1, subagent_over_limit: "fail" } })
       const llm = yield* TestLLM.Test
       const gate = yield* llm.gate()
       const first = yield* f
         .call("call-sync-tool-promote-first")
         .pipe(Effect.forkChild({ startImmediately: true }))
       yield* gate.started
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 1, waiting: 0 })
       const childID = (yield* f.sessions.list({ parentID: f.parent.id })).data[0]!.id
       const before = yield* f.jobs.get(childID)
       expect(before).toMatchObject({ id: childID, type: "subagent", status: "running" })
@@ -1372,6 +1619,8 @@ describe("SubagentTool synchronous execution", () => {
         background: true,
         prompt: "continue from background",
       })
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 1, waiting: 0 })
+      expect((yield* f.sessions.list({ parentID: f.parent.id })).data).toHaveLength(1)
       expect(second).toMatchObject({
         status: "completed",
         output: { sessionID: childID, status: "running" },
@@ -1618,6 +1867,7 @@ describe("SubagentTool synchronous execution", () => {
       ).toEqual([])
       expect(yield* f.jobs.pendingBackground).toEqual([])
       expect(yield* f.jobs.backgroundJobs).toEqual([])
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 0, waiting: 0 })
     }),
   )
 
@@ -1711,6 +1961,7 @@ describe("SubagentTool synchronous execution", () => {
       const childID = (yield* f.sessions.list({ parentID: f.parent.id })).data[0]!.id
       expect(yield* f.jobs.get(childID)).toMatchObject({ id: childID, type: "subagent", status: "running" })
       expect(yield* store.listSuspended()).toContain(childID)
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 1, waiting: 0 })
 
       // Closing the scope that owns the call first mirrors SessionExecution closing before the Job registry.
       yield* Scope.close(toolScope, Exit.void).pipe(Effect.timeout("2 seconds"))
@@ -1722,11 +1973,13 @@ describe("SubagentTool synchronous execution", () => {
       expect((yield* f.jobs.get(childID))?.status).toBe("running")
       expect(yield* store.listSuspended()).toContain(childID)
       expect(yield* f.jobs.isCancelled(childID)).toBe(false)
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 1, waiting: 0 })
 
       yield* gate.release
       yield* f.sessions.wait(childID).pipe(Effect.timeout("2 seconds"))
       expect((yield* f.jobs.get(childID))?.status).toBe("completed")
       expect(yield* store.listSuspended()).not.toContain(childID)
+      expect(yield* f.jobs.subagentSlots(f.parent.id)).toEqual({ active: 0, waiting: 0 })
       expect(
         (yield* f.sessions.inbox(f.parent.id)).filter(
           (item) => item.type === "synthetic" && item.payload.metadata?.source === "subagent",

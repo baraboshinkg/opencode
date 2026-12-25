@@ -76,6 +76,7 @@ import { Environments } from "./environments.js"
 import { SessionCwd } from "./session/cwd.js"
 import { SessionEnvironment } from "./session/environment.js"
 import { InstructionEntry } from "./session/instruction-entry.js"
+import { SubagentChild } from "./subagent-child.js"
 
 // get project -> project.locations
 //
@@ -100,6 +101,8 @@ type CreateBaseInput = {
   model?: Model.Ref
   metadata?: SessionSchema.Metadata
   permissions?: Permission.Ruleset
+  /** Internal: child was admitted through the shared subagent pool; only trusted callers set it. */
+  admitted?: boolean
   /** Experimental: a working directory for bare paths and commands; a child inherits its parent's when omitted. */
   cwd?: Environment.Place
 }
@@ -338,6 +341,9 @@ const layer = Layer.effect(
         if (location === undefined)
           return yield* Effect.die(new Error("Session.create requires either location or an existing parentID"))
         const project = yield* projects.resolve(location.directory)
+        // Children inherit parent annotations. Internal admission storage is never accepted from caller metadata;
+        // the durable marker is written below only for parented children, from the trusted internal option.
+        const metadata = SubagentChild.readStored(input.metadata ?? parent?.metadata).metadata
         const projected = yield* bus
           .publish(
             SessionEvent.Created,
@@ -353,7 +359,7 @@ const layer = Layer.effect(
               agent: input.agent,
               // Children inherit metadata and permissions the way they inherit
               // location, so host policies that read them treat the family uniformly.
-              metadata: input.metadata ?? parent?.metadata,
+              metadata,
               permissions: input.permissions ?? parent?.permissions,
               model: input.model,
             },
@@ -376,6 +382,12 @@ const layer = Layer.effect(
             }),
           )
         if (projected.type === "existing") return projected.session
+        if (input.parentID !== undefined)
+          yield* SubagentChild.writeMarker(db, sessionID, {
+            childID: sessionID,
+            parentID: input.parentID,
+            admitted: input.admitted === true,
+          })
         const inherited =
           input.cwd === undefined && input.parentID ? yield* SessionCwd.read(db, input.parentID) : undefined
         const cwd = input.cwd ?? inherited

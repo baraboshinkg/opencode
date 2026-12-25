@@ -1,6 +1,7 @@
 import { describe, expect } from "bun:test"
 import { Agent } from "@opencode/core/agent"
 import { CodeModeApi } from "@opencode/core/codemode/api"
+import { Config } from "@opencode/core/config"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Environment } from "@opencode/core/environment/index"
 import { FileMutation } from "@opencode/core/file-mutation"
@@ -21,6 +22,8 @@ import { Session } from "@opencode/core/session"
 import { SessionContext } from "@opencode/core/session/context"
 import { SkillInstructions } from "@opencode/core/skill/instructions"
 import { Workspace } from "@opencode/core/workspace"
+import { Document, Info } from "@opencode/schema/config"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Effect, Layer } from "effect"
 import { testEffect } from "./lib/effect"
@@ -104,6 +107,30 @@ const localRef = Location.Ref.make({ directory: AbsolutePath.make("/project") })
 const sandboxRef = Location.Ref.make({ directory, workspaceID })
 
 describe("SessionContext Code Mode API", () => {
+  local.effect("hides the subagent tool when subagent concurrency is 0", () =>
+    Effect.gen(function* () {
+      const config = yield* Config.Test
+      yield* config.setEntries([
+        new Document({
+          type: "document",
+          info: new Info({ experimental: new ConfigExperimental.Info({ subagent_concurrency: 0 }) }),
+        }),
+      ])
+      const agents = yield* Agent.Service
+      const sessions = yield* Session.Service
+      const context = yield* SessionContext.Service
+      yield* agents.transform((editor) => editor.update(Agent.defaultID, (agent) => void (agent.mode = "primary")))
+      const session = yield* sessions.create({
+        location: localRef,
+        model: Model.Ref.make({ providerID: Provider.ID.make("openai"), id: Model.ID.make("gpt-5") }),
+      })
+      const selected = yield* context.select(session.id)
+      const names = selected.tools.definitions.map((definition) => definition.name)
+      expect(names).not.toContain("subagent")
+      expect(names).toContain("execute")
+    }),
+  )
+
   local.effect("reaches the server's API through opencode:// fetch on the local environment", () =>
     Effect.gen(function* () {
       expect(yield* run(localRef, 'return await (await fetch("opencode:///api/info")).text()')).toBe("api-ok")

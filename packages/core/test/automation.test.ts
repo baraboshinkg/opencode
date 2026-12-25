@@ -2722,7 +2722,7 @@ describe("Automation", () => {
             runCount: 1,
             state: "before",
           })
-        expect((yield* automations.get(deep.id)).lastOutput).toBe("Subagent depth limit reached (2)")
+        expect((yield* automations.get(deep.id)).lastOutput).toBe("Subagent depth limit reached (1)")
         expect((yield* automations.get(blocked.id)).lastOutput).toBe(
           "Cannot start subagent helper: Permission denied: subagent",
         )

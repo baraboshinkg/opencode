@@ -1520,6 +1520,8 @@ declare module "opencode:plugin" {
         }
       }
       subagent_depth?: number
+      subagent_concurrency?: number
+      subagent_over_limit?: "fail" | "wait"
       background_subagents?: boolean
       location_idle_timeout?: string | false
       machine_relays?: string[] | false
