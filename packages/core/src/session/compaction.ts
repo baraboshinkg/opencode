@@ -43,6 +43,7 @@ import { SessionCompactionSubagents } from "./compaction-subagents.js"
 import type { SessionContext } from "./context.js"
 import { SessionEvent } from "./event.js"
 import { SessionHistory } from "./history.js"
+import { SessionCompactionMaterials } from "./compaction-materials.js"
 import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
@@ -91,6 +92,8 @@ type Preparation = {
 type IdleWindow = { readonly id: SessionMessage.ID; readonly start: number; readonly expires: number }
 
 export interface Interface extends State.Transformable<Editor> {
+  /** Automatic compaction is enabled. The runner applies its prepared-request guard only while true. */
+  readonly automatic: () => boolean
   /** Take a ready idle summary before promoting the next prompt. */
   readonly resume: <E>(
     sessionID: SessionSchema.ID,
@@ -1100,7 +1103,26 @@ export const layer = Layer.effect(
           }
         : {}
       const listed = Object.fromEntries(Object.entries(lists).filter(([, items]) => items.length > 0))
-      const metadata = Object.keys(listed).length > 0 ? { ...listed, ...outcome.metadata } : outcome.metadata
+      // Pin the references once the checkpoint lands. Failed compactions never reach here, so the previous
+      // checkpoint's block and the original history/blob rows stay untouched.
+      const historyContext = yield* SessionCompactionMaterials.snapshot(
+        db,
+        sessionID,
+        context.session.location.directory,
+        context.messages,
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("compaction history context snapshot failed", { sessionID, cause: error }).pipe(
+            Effect.as(undefined),
+          ),
+        ),
+      )
+      const metadata = {
+        ...listed,
+        ...outcome.metadata,
+        ...(historyContext === undefined ? {} : { [SessionCompactionMaterials.KEY]: historyContext }),
+      }
+      const pinned = Object.keys(metadata).length > 0 ? { metadata } : undefined
 
       yield* bus.publish(
         SessionEvent.Compaction.Ended,
@@ -1113,7 +1135,7 @@ export const layer = Layer.effect(
           text: outcome.text,
           ...usage,
         },
-        { metadata },
+        pinned,
       )
       return { status: "completed" }
     })
@@ -1121,6 +1143,7 @@ export const layer = Layer.effect(
     return Service.of({
       transform: state.transform,
       reload: state.reload,
+      automatic: () => state.get().auto,
       // A manual compaction settles through its `/compact` inbox item, which the runner owns.
       compact: (trigger) =>
         compact(trigger).pipe(
@@ -1406,6 +1429,19 @@ const measuredPrompt = (context: SessionContext.Loaded) => {
 }
 
 /**
+ * The last assistant message whose provider count estimates the prompt, matching {@link estimatePrompt}. A count
+ * from before a native checkpoint no longer measures the replayable prompt, so the guard waits for fresh usage just
+ * as automatic compaction does.
+ */
+export const measuredAnchor = (context: SessionContext.Loaded) => {
+  const index = context.messages.findLastIndex((message) => hasMeasuredPrompt(message, context.model.ref))
+  if (index < 0) return undefined
+  const native = context.messages.findLastIndex(SessionHistory.isNativeCompaction)
+  if (native >= 0 && index < native) return undefined
+  return context.messages[index]
+}
+
+/**
  * `prepare` sizes the output limit for a request of `budget` tokens, but `deliver` can send a larger one when it
  * cannot shrink the conversation further. Lower the limit to the room the request being sent leaves in the window,
  * so the input and the requested output never exceed the window by our own estimate.
@@ -1429,7 +1465,7 @@ const fitOutput = (request: LLMRequest, limit: SessionContext.Loaded["model"]["l
   return { ...request, maxTokens }
 }
 
-const estimateRequest = (request: Pick<LLMRequest, "system" | "tools" | "messages">) =>
+export const estimateRequest = (request: Pick<LLMRequest, "system" | "tools" | "messages">) =>
   request.system.reduce((sum, part) => sum + Token.estimate(part.text), 0) +
   request.tools.reduce((sum, tool) => sum + estimateTool(tool), 0) +
   request.messages.reduce((sum, message) => sum + estimateMessage(message), 0)
@@ -1472,4 +1508,156 @@ export const estimateMedia = (mime: string, base64Length: number) => {
   if (type.startsWith("video/")) return Math.max(IMAGE_TOKEN_ESTIMATE, Math.ceil(base64Length / VIDEO_BASE64_PER_TOKEN))
   if (type.startsWith("audio/")) return Math.ceil(base64Length / AUDIO_BASE64_PER_TOKEN)
   return 0
+}
+
+/** Outcome of the prepared-request guard applied after request hooks, before anything is sent. */
+export type PreparedRequestLimit = {
+  readonly overflow: boolean
+  readonly reason?: "estimate" | "bytes" | "invalid"
+  readonly hardInputLimit: number
+  readonly outputReserve: number
+  readonly estimateTokens: number
+  readonly preparedTokens: number
+  readonly newBytes: number
+  readonly invalidEstimate: boolean
+  readonly anchorID?: SessionMessage.ID
+}
+
+const finiteNonNegative = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined
+
+const partBytes = (part: ContentPart): number => {
+  switch (part.type) {
+    case "text":
+    case "reasoning":
+      return Buffer.byteLength(part.text)
+    case "tool-call":
+      return Buffer.byteLength(part.name) + Buffer.byteLength(JSON.stringify(part.input) ?? "")
+    case "tool-result": {
+      const result = part.result
+      if (result.type === "content")
+        return result.value.reduce(
+          (sum, item) => sum + (item.type === "text" ? Buffer.byteLength(item.text) : 0),
+          0,
+        )
+      return Buffer.byteLength(typeof result.value === "string" ? result.value : (JSON.stringify(result.value) ?? ""))
+    }
+    case "compaction":
+      return Buffer.byteLength(part.text ?? "")
+    case "media":
+    case "effort":
+      return 0
+  }
+}
+
+export const messageTextBytes = (message: Message) =>
+  message.content.reduce((sum, part) => sum + partBytes(part), 0)
+
+export const messagesTextBytes = (messages: ReadonlyArray<Message>) =>
+  messages.reduce((sum, message) => sum + messageTextBytes(message), 0)
+
+const toolBytes = (tool: LLMRequest["tools"][number]): number =>
+  tool.type === "tool"
+    ? Buffer.byteLength(tool.name + tool.description + (JSON.stringify(tool.inputSchema) ?? ""))
+    : Buffer.byteLength(tool.name + (tool.description ?? "")) + tool.tools.reduce((sum, item) => sum + toolBytes(item), 0)
+
+export const systemToolTextBytes = (request: Pick<LLMRequest, "system" | "tools">) =>
+  request.system.reduce((sum, part) => sum + Buffer.byteLength(part.text), 0) +
+  request.tools.reduce((sum, tool) => sum + toolBytes(tool), 0)
+
+/**
+ * Conservative guard near the hard windows limit of the request that hooks actually shaped: its output reserve is
+ * the effective `maxTokens` on the request (TASK-11 connects the managed cap here), its token estimate reuses V2
+ * measured prompt numbers plus the V2 estimator, and UTF-8 bytes of the new provider-visible messages and any
+ * prefix bytes hooks added guard against dense text near the hard input limit. Needs a valid measured anchor, like
+ * V1's tool-output preflight; invalid estimates fail closed instead of sending. Callers bound recovery to one
+ * compaction, then return an overflow error.
+ */
+export const preparedRequestLimit = (input: {
+  readonly request: LLMRequest
+  readonly limit: SessionContext.Loaded["model"]["limit"]
+  readonly estimate: Estimate
+  readonly anchorID?: SessionMessage.ID
+  readonly baselineTokens?: number
+  readonly baselineSystemToolBytes?: number
+  readonly baselineMessageBytes?: number
+  readonly baselinePrefixBytes?: number
+}): PreparedRequestLimit => {
+  const context = finiteNonNegative(input.limit.context)
+  const inputLimit = finiteNonNegative(input.limit.input)
+  const measured = finiteNonNegative(input.estimate.measured)
+  const estimated = finiteNonNegative(input.estimate.estimated)
+  const tokenField = finiteNonNegative(input.request.maxTokens)
+  const reserveInvalid = input.request.maxTokens !== undefined && tokenField === undefined
+  const fallbackReserve = finiteNonNegative(SessionModelRequest.outputLimit(input.limit)) ?? 32_000
+  const outputReserve = tokenField ?? fallbackReserve
+  const preparedTokensRaw = estimateRequest(input.request)
+  const preparedTokens = finiteNonNegative(preparedTokensRaw)
+  const baseline = finiteNonNegative(input.baselineTokens)
+  const hookDelta = baseline === undefined || preparedTokens === undefined ? 0 : Math.max(0, preparedTokens - baseline)
+  const invalidEstimate =
+    measured === undefined || estimated === undefined || preparedTokens === undefined || reserveInvalid
+  const anchorID = input.anchorID
+  const anchorPresent = anchorID !== undefined && measured !== undefined && measured > 0
+  if (context === undefined || context <= 0)
+    return {
+      overflow: false,
+      hardInputLimit: 0,
+      outputReserve,
+      estimateTokens: 0,
+      preparedTokens: preparedTokens ?? 0,
+      newBytes: 0,
+      invalidEstimate,
+      ...(anchorID === undefined ? {} : { anchorID }),
+    }
+  const window = inputLimit !== undefined && inputLimit > 0 ? Math.min(inputLimit, context) : context
+  const hardInputLimit = Math.max(0, Math.min(window, context - outputReserve))
+  const requestSystemToolsBytes = systemToolTextBytes(input.request)
+  const systemToolDelta =
+    input.baselineSystemToolBytes === undefined
+      ? 0
+      : Math.max(0, requestSystemToolsBytes - input.baselineSystemToolBytes)
+  const estimateTokens = (measured ?? 0) + (estimated ?? 0) + hookDelta
+  if (!anchorPresent) {
+    const preparedMessageBytes = messagesTextBytes(input.request.messages)
+    const hookMessageBytes =
+      input.baselineMessageBytes === undefined
+        ? 0
+        : Math.max(0, preparedMessageBytes - input.baselineMessageBytes)
+    const newBytes = hookMessageBytes + systemToolDelta
+    const overflow = invalidEstimate || (newBytes > 0 && newBytes >= hardInputLimit)
+    return {
+      overflow,
+      ...(overflow ? { reason: invalidEstimate ? "invalid" : "bytes" } : {}),
+      hardInputLimit,
+      outputReserve,
+      estimateTokens,
+      preparedTokens: preparedTokens ?? 0,
+      newBytes,
+      invalidEstimate,
+      ...(anchorID === undefined ? {} : { anchorID }),
+    }
+  }
+  const index = input.request.messages.findIndex((message) => message.id === anchorID)
+  const newBytes = index < 0 ? 0 : messagesTextBytes(input.request.messages.slice(index + 1))
+  const prefixBytes = index < 0 ? 0 : messagesTextBytes(input.request.messages.slice(0, index + 1))
+  const prefixDelta =
+    input.baselinePrefixBytes === undefined || index < 0
+      ? 0
+      : Math.max(0, prefixBytes - input.baselinePrefixBytes)
+  const bytesTokens = (measured ?? 0) + newBytes + systemToolDelta + prefixDelta
+  const overflow = invalidEstimate || estimateTokens >= hardInputLimit || bytesTokens >= hardInputLimit
+  return {
+    overflow,
+    ...(overflow
+      ? { reason: invalidEstimate ? "invalid" : estimateTokens >= hardInputLimit ? "estimate" : "bytes" }
+      : {}),
+    hardInputLimit,
+    outputReserve,
+    estimateTokens,
+    preparedTokens: preparedTokens ?? 0,
+    newBytes: newBytes + systemToolDelta + prefixDelta,
+    invalidEstimate,
+    anchorID,
+  }
 }

@@ -49,6 +49,9 @@ import { PluginHooks } from "../../plugin/hooks.js"
 
 const MAX_MEDIA_RECOVERIES = 4
 
+const PREFLIGHT_OVERFLOW_MESSAGE =
+  "The prepared request overflowed the model context limit before sending; it was not sent and could not be reduced by automatic compaction."
+
 const MAX_STEPS_PROMPT =
   "This is your last step: tools won't run. Reply with what you did, what's left, and what to do next."
 
@@ -330,6 +333,7 @@ const layer = Layer.effect(
       let recoverContinuation = true
       let retryAttempt: number | undefined
       let compactedSinceStep = false
+      let preflightCompacted = false
       while (true) {
         // Reuse boundary preparation once; retries refresh context without delivering more input.
         const checked =
@@ -401,6 +405,55 @@ const layer = Layer.effect(
               executeTool: prepared.executeTool,
             })),
           )
+        const anchor = SessionCompaction.measuredAnchor(loaded)
+        const baseline = {
+          system: transcript.system,
+          tools: loaded.tools.definitions,
+          messages: transcript.messages,
+        }
+        const baselineAnchor =
+          anchor === undefined ? -1 : transcript.messages.findIndex((message) => message.id === anchor.id)
+        const limit = SessionCompaction.preparedRequestLimit({
+          request: prepared.request,
+          limit: loaded.model.limit,
+          estimate,
+          anchorID: anchor?.id,
+          baselineTokens: SessionCompaction.estimateRequest(baseline),
+          baselineSystemToolBytes: SessionCompaction.systemToolTextBytes({
+            system: baseline.system,
+            tools: baseline.tools,
+          }),
+          baselineMessageBytes: SessionCompaction.messagesTextBytes(baseline.messages),
+          ...(baselineAnchor < 0
+            ? {}
+            : {
+                baselinePrefixBytes: SessionCompaction.messagesTextBytes(
+                  baseline.messages.slice(0, baselineAnchor + 1),
+                ),
+              }),
+        })
+        if (limit.overflow && compaction.automatic()) {
+          if (preflightCompacted)
+            return yield* new StepFailedError({
+              error: { type: "provider.invalid-request", message: PREFLIGHT_OVERFLOW_MESSAGE },
+            })
+          const recovered = yield* compaction.compact({ reason: "overflow", context: loaded, estimate })
+          if (recovered.status === "failed") return yield* new StepFailedError({ error: recovered.error })
+          if (recovered.status !== "completed")
+            return yield* new StepFailedError({
+              error: { type: "provider.invalid-request", message: PREFLIGHT_OVERFLOW_MESSAGE },
+            })
+          mediaLimits.clearSession(sessionID)
+          assistantMessageID = SessionMessage.ID.create()
+          compactedSinceStep = true
+          preflightCompacted = true
+          recoverOverflow = false
+          continue
+        }
+        if (limit.invalidEstimate)
+          return yield* new StepFailedError({
+            error: { type: "provider.invalid-request", message: PREFLIGHT_OVERFLOW_MESSAGE },
+          })
         const activeCwd = yield* cwd.current(sessionID)
         const outcome = yield* steps
           .attempt({

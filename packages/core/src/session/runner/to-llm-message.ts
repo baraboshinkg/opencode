@@ -19,6 +19,7 @@ import { fileURLToPath } from "url"
 import { Mime } from "../../mime.js"
 import { SessionMessage } from "../message.js"
 import { SessionCompactionBackground } from "../compaction-background.js"
+import { SessionCompactionMaterials } from "../compaction-materials.js"
 import { SessionCompactionSubagents } from "../compaction-subagents.js"
 import { SessionHistory } from "../history.js"
 import { SessionRecentText } from "../recent-text.js"
@@ -407,11 +408,17 @@ function toLLMMessage(
       // Tags hold only their lists; what they mean is said once, outside them.
       const notes = lists.map((list) => list.note).join(" ")
       const listed = lists.map((list) => list.block).join("\n\n")
+      const materials = SessionCompactionMaterials.format(message.metadata)
       // History selection only keeps native windows the target model can replay.
       if (message.native?.messages !== undefined) {
         const window = decodeNativeWindow(message.native.messages)
-        if (!listed) return [...window]
-        return [...window, Message.make({ id: message.id, role: "user", content: `${notes}\n\n${listed}` })]
+        const nativeMaterials = SessionCompactionMaterials.format(message.metadata, true)
+        const extra = [listed, nativeMaterials].filter((item): item is string => item !== undefined && item.length > 0)
+        if (extra.length === 0) return [...window]
+        const content = [lists.length > 0 ? notes : undefined, ...extra]
+          .filter((item): item is string => item !== undefined && item.length > 0)
+          .join("\n\n")
+        return [...window, Message.make({ id: message.id, role: "user", content })]
       }
       // A background summary can be older than the checkpoint; the lists are read when it is saved.
       const intro =
@@ -432,6 +439,7 @@ function toLLMMessage(
             `<summary>\n${message.summary}\n</summary>`,
             ...(kept ? ["", `<recent-context>\n${kept}\n</recent-context>`] : []),
             ...(listed ? ["", listed] : []),
+            ...(materials ? ["", materials] : []),
             "</conversation-checkpoint>",
           ].join("\n"),
         }),
