@@ -3817,6 +3817,8 @@ describe("SessionRunnerLLM", () => {
     },
   ]) {
     scenario(`idle compaction keeps the next prompt separate (${source}, ${minutes}m)`, function* (s) {
+      const compaction = yield* SessionCompaction.Service
+      yield* compaction.transform((editor) => editor.configure({ background: true }))
       s.experimental = new ConfigExperimental.Info({ idle_compaction: true })
       s.currentModel = largeOutputModel
       yield* s.llm.push(

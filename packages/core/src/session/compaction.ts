@@ -308,7 +308,7 @@ export const layer = Layer.effect(
 
     const state = State.create<Settings, Editor>({
       name: "session-compaction",
-      initial: () => ({ auto: true, keep: 15_000, background: true }),
+      initial: () => ({ auto: true, keep: 15_000, background: false }),
       editor: (settings) => ({
         configure: (update) => {
           Object.assign(settings, update)

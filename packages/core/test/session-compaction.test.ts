@@ -1229,6 +1229,7 @@ for (const background of [false, true]) {
         measured("Latest answer", summaryInput),
       ]
       const fixture = yield* summaryFixture(messages)
+      if (background) yield* fixture.compaction.transform((editor) => editor.configure({ background: true }))
       const builder = yield* SessionModelRequest.Service
       const normal = yield* builder.primary({
         ...fixture.context,
@@ -1375,6 +1376,7 @@ const idleTests = testEffect(layer.pipe(Layer.provide(Layer.succeed(Flag.Overrid
 const idleFixture = Effect.fnUntraced(function* (input = 200_000, age = 53) {
   requests = []
   const compaction = yield* SessionCompaction.Service
+  yield* compaction.transform((editor) => editor.configure({ background: true }))
   const session = yield* insertSession(Session.ID.create())
   // By default start the clock a minute before the idle timer is due.
   const messages = [
@@ -1524,11 +1526,10 @@ idleTests.effect("idle compaction reuses a near-limit summary and leaves a warm 
   }),
 )
 
-it.effect("background summaries stay off when disabled", () =>
+it.effect("background summaries stay off by default", () =>
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
-    yield* compaction.transform((editor) => editor.configure({ background: false }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_off"))
     const history = precomputeHistory()
 
@@ -1547,6 +1548,7 @@ it.effect("automatic compaction swaps in the background summary without another 
     const db = (yield* Database.Service).db
     const store = yield* SessionStore.Service
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const sessionID = Session.ID.make("ses_precompute_swap")
     const session = yield* insertSession(sessionID)
     const history = precomputeHistory()
@@ -1599,6 +1601,7 @@ it.effect("automatic compaction waits for a background summary still being writt
     beforeResponse = Deferred.await(release)
     const bus = yield* Bus.Service
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_join"))
     const history = precomputeHistory()
     const started = yield* bus
@@ -1634,6 +1637,7 @@ it.effect("traces the background summary and the wait for it", () =>
     const release = yield* Deferred.make<void>()
     beforeResponse = Deferred.await(release)
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_traced"))
     const history = precomputeHistory()
 
@@ -1659,6 +1663,7 @@ it.effect("a model switch waits for the new model's first response before summar
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_switch"))
     const history = precomputeHistory()
     const switched = (messages: readonly SessionMessage.Info[]) => ({
@@ -1680,6 +1685,7 @@ it.effect("a background summary that fell too far behind is replaced from a newe
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_behind"))
     const history = precomputeHistory()
     // About 75k tokens arrived after the summarized prefix, past the 68k (40% of the 170k budget) that may stay
@@ -1704,6 +1710,7 @@ it.effect("a failed background summary is retried from a newer response, then le
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_failed"))
     const history = precomputeHistory()
     const later = [...history.near, textUser("Third question"), measured("Third answer", 160_000)]
@@ -1737,6 +1744,7 @@ it.effect("compaction summarizes as usual when the background summary no longer 
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_stale"))
     const history = precomputeHistory()
     // About 75k tokens arrived after the summarized prefix, past the 68k that may stay verbatim beside it.
@@ -1757,6 +1765,7 @@ it.effect("a background summary is swapped in for a different model", () =>
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_other_model"))
     const history = precomputeHistory()
 
@@ -1777,6 +1786,7 @@ it.effect("an overflow compaction swaps in the background summary", () =>
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_overflow"))
     const history = precomputeHistory()
 
@@ -1795,6 +1805,7 @@ it.effect("a background summary starts when the latest response already passed t
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_past"))
     const history = precomputeHistory()
 
@@ -1816,6 +1827,7 @@ it.effect("a background summary keeps a tail longer than twice keep while it sta
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_long_tail"))
     const history = precomputeHistory()
     // About 35k tokens arrived after the summarized prefix: more than twice keep, less than 68k.
@@ -1840,6 +1852,7 @@ it.effect("a background summary starts a fixed lead before the threshold, not at
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_lead"))
     // A 1M window compacts at 850k, so a background summary starts 60k before that, at 790k.
     const large = (messages: readonly SessionMessage.Info[]) => ({
@@ -1867,6 +1880,7 @@ it.effect("a background summary starts on a window whose threshold is under 64k"
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const session = yield* insertSession(Session.ID.make("ses_precompute_small"))
     // A 64k window compacts at 48k. The first response measured 20k, so half that room, 14k, sets the start at 34k.
     const small = (messages: readonly SessionMessage.Info[]) => ({
@@ -1892,6 +1906,7 @@ it.effect("a background summary starts on a window whose threshold is under 64k"
 it.effect("a background summary waits for a response whose prompt is still cached", () =>
   Effect.gen(function* () {
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const history = precomputeHistory()
     const later = (created: number) => [
       ...history.near,
@@ -2110,6 +2125,7 @@ flagged.effect("a swapped-in background summary lists subagents started after it
   Effect.gen(function* () {
     requests = []
     const compaction = yield* SessionCompaction.Service
+    yield* compaction.transform((editor) => editor.configure({ background: true }))
     const parent = yield* insertSession(Session.ID.make("ses_subagents_precompute"))
     const history = precomputeHistory()
     yield* storeMessages(parent.id, history.due)
