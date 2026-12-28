@@ -29,13 +29,13 @@ export const backgroundResult = (sessionID: SessionSchema.ID, wait: boolean, joi
   status: "running" as const,
   output: [
     join
-      ? `The subagent is working in the background (sessionID: ${sessionID}). You will receive a <background-result kind="subagent"> message when it goes idle.`
-      : `The subagent is working in the background (sessionID: ${sessionID}). You will receive a <background-result kind="subagent"> message when it goes idle, and again after each later round of work.`,
-    "DO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.",
+      ? `Субагент работает в фоне (sessionID: ${sessionID}). Вы получите сообщение <background-result kind="subagent">, когда он станет простаивать.`
+      : `Субагент работает в фоне (sessionID: ${sessionID}). Вы получите сообщение <background-result kind="subagent">, когда он станет простаивать, и ещё раз после каждого следующего раунда работы.`,
+    "НЕ спите, не опрашивайте, не проверяйте его прогресс заранее и не дублируйте работу этого субагента.",
     wait
-      ? "Keep working on other tasks, or call `wait` when you have nothing else to do."
-      : "Work on non-overlapping tasks, or briefly tell the user what you launched and end your response.",
-    "To send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
+      ? "Продолжайте другие задачи или вызовите `wait`, когда вам больше нечего делать."
+      : "Выполняйте другие непересекающиеся задачи либо кратко сообщите пользователю, что запустили, и завершите ответ.",
+    "Чтобы отправить ему уточнения или изменить инструкции, пока он работает, вызовите subagent снова с этим sessionID.",
   ].join("\n"),
 })
 
@@ -48,20 +48,20 @@ export const completedResult = (sessionID: SessionSchema.ID, output: string) => 
 export const Input = Schema.Struct({
   agent: Schema.String.annotate({
     description:
-      "The type of specialized agent to use for this task. If the user asks for a subagent by a name that is not one of the available subagents, they most likely mean a model: pick a suitable agent and pass the name through the model parameter instead.",
+      "Тип специализированного агента для этой задачи. Если пользователь просит субагента по имени, которого нет среди доступных, он скорее всего имеет в виду модель: выберите подходящего агента и передайте имя через параметр model.",
   }),
-  description: Schema.String.annotate({ description: "A short 3-5 word label for the task, displayed to the user" }),
-  prompt: Schema.String.annotate({ description: "The task for the subagent to perform" }),
+  description: Schema.String.annotate({ description: "Короткая подпись задачи из 3–5 слов, показываемая пользователю" }),
+  prompt: Schema.String.annotate({ description: "Задача для субагента" }),
   model: Schema.optionalKey(Schema.String).annotate({
     description:
-      'NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can\'t run subagents. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant. Do not guess the ID: look the model up with the models tool, filtering to your own provider first.',
+      'НИКОГДА не задавайте это, если пользователь явно не просит конкретную модель или вариант. Это должна быть чат-модель; модели изображений и принятия решений не могут запускать субагентов. Значение записывается как "providerID/modelID" или "providerID/modelID#variant", чтобы включить вариант. Не угадывайте ID: найдите модель инструментом models, отфильтровав сначала по своему провайдеру.',
   }),
   background: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      'Run the subagent in the background. Omit or set false to wait in this call for the child\'s final answer. Set true only when background subagents are enabled for this session by experimental.background_subagents, the session override, or the environment; a disabled session rejects true before starting a child. A background call returns immediately and reports completion as a <background-result kind="subagent"> message.',
+      'Запустить субагента в фоне. Опустите или установите false, чтобы в этом вызове дождаться итогового ответа дочернего агента. Устанавливайте true только когда фоновые субагенты разрешены для этой сессии через experimental.background_subagents, переопределение сессии или окружение; сессия с запретом отклоняет true до запуска дочернего агента. Фоновый вызов возвращается сразу и сообщает о завершении сообщением <background-result kind="subagent">.',
   }),
   sessionID: Schema.optionalKey(SessionSchema.ID).annotate({
-    description: "Send a follow-up to an existing subagent, running or finished. Omit to start a new one.",
+    description: "Отправить уточнение существующему субагенту, работающему или завершённому. Опустите, чтобы начать нового.",
   }),
 })
 
@@ -72,19 +72,19 @@ export const Output = Schema.Struct({
 })
 export const description = (wait: boolean, join = false) =>
   [
-    "Spawns an agent in a child session to work on the specified task.",
-    "By default (background omitted or false) the call waits for the child's final answer and returns it directly with the session ID. Set background: true only when background subagents are enabled for this session; that returns immediately with a sessionID, and is rejected before starting a child when disabled.",
+    "Запускает агента в дочерней сессии для выполнения указанной задачи.",
+    "По умолчанию (background опущен или false) вызов ждёт итоговый ответ дочернего агента и возвращает его напрямую вместе с sessionID. Устанавливайте background: true только когда фоновые субагенты разрешены для этой сессии; такой вызов сразу возвращает sessionID, а при запрете отклоняется до запуска дочернего агента.",
     join
-      ? 'A background subagent reports a `<background-result kind="subagent">` message when the child goes idle.'
-      : 'A background subagent reports a `<background-result kind="subagent">` message each time the child goes idle, including after later work.',
+      ? 'Фоновый субагент отправляет сообщение `<background-result kind="subagent">`, когда дочерний агент становится простаивающим.'
+      : 'Фоновый субагент отправляет сообщение `<background-result kind="subagent">` каждый раз, когда дочерний агент становится простаивающим, включая после следующих раундов работы.',
     join
-      ? "For background work, keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress."
+      ? "Для фоновой работы продолжайте непересекающиеся задачи либо кратко сообщите пользователю, что запустили, и завершите ответ. Не спите, не опрашивайте и не проверяйте прогресс дочернего агента заранее."
       : wait
-        ? "For background work, keep working on non-overlapping tasks, or call `wait` when you have nothing else to do. Do not sleep, poll, or proactively check on the child's progress."
-        : "For background work, keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.",
-    "New child sessions start with fresh context, so include all relevant context and instructions when you don't pass a sessionID.",
-    "Pass the returned sessionID to continue that specific child conversation. A follow-up to a running child joins its current run.",
-    "When the parent's subagent concurrency limit is full, the call fails or waits for a slot before starting a child.",
+        ? "Для фоновой работы продолжайте непересекающиеся задачи или вызовите `wait`, когда вам больше нечего делать. Не спите, не опрашивайте и не проверяйте прогресс дочернего агента заранее."
+        : "Для фоновой работы продолжайте непересекающиеся задачи либо кратко сообщите пользователю, что запустили, и завершите ответ. Не спите, не опрашивайте и не проверяйте прогресс дочернего агента заранее.",
+    "Новые дочерние сессии начинаются с чистого контекста, поэтому передавайте весь относящийся контекст и инструкции, если не передаёте sessionID.",
+    "Передайте полученный sessionID, чтобы продолжить разговор именно этого дочернего агента. Уточнение работающему дочернему агенту присоединяется к текущему запуску.",
+    "Когда лимит параллельных субагентов родителя исчерпан, вызов завершается ошибкой или ждёт свободного слота перед запуском дочернего агента.",
   ].join("\n")
 
 export const Plugin = {
@@ -298,7 +298,7 @@ export const Plugin = {
                       sessionID: child.id,
                       text:
                         existing === undefined
-                          ? ["You are a subagent spawned by another session.", input.prompt].join("\n")
+                          ? ["Вы — субагент, запущенный другой сессией.", input.prompt].join("\n")
                           : input.prompt,
                       ...(running ? {} : { resume: false }),
                     })
@@ -424,10 +424,10 @@ export const Plugin = {
         tool.description = [
           tool.description,
           "",
-          "Available subagents:",
+          "Доступные субагенты:",
           ...available.map(
             (agent) =>
-              `- ${agent.id}: ${agent.description ?? "This subagent should only be called when explicitly requested."}`,
+              `- ${agent.id}: ${agent.description ?? "Этого субагента следует вызывать только по явному запросу."}`,
           ),
         ].join("\n")
       })

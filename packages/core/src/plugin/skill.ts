@@ -21,9 +21,9 @@ export const OpencodeContent = opencodeContent
 export const ReportContent = reportContent
 
 export const OpencodeDescription =
-  "Use this skill for any question about OpenCode itself, including how OpenCode works, using or configuring it, migrating from V1 to V2, troubleshooting it, developing plugins or integrations, using the OpenCode SDK, clients, server, or API, and contributing to the OpenCode codebase. Also use it for OpenCode agents, commands, skills, tools, permissions, MCP servers, providers, models, themes, keybinds, formatters, the CLI, TUI, desktop app, and web app."
+  "Используйте этот навык для любого вопроса о самом OpenCode: как он работает, как его использовать или настраивать, миграция с V1 на V2, устранение неполадок, разработка плагинов или интеграций, использование SDK, клиентов, сервера или API OpenCode, а также участие в кодовой базе OpenCode. Также используйте для агентов, команд, навыков, инструментов, разрешений, MCP-серверов, провайдеров, моделей, тем, сочетаний клавиш, форматтеров, CLI, TUI, desktop-приложения и веб-приложения OpenCode."
 const REPORT_DESCRIPTION =
-  "Use when the user wants to report an opencode issue or bug. Collect standard diagnostics, add user-specific reproduction context, and publish the issue with GitHub CLI."
+  "Используйте, когда пользователь хочет сообщить о проблеме или ошибке opencode. Соберите стандартную диагностику, добавьте контекст воспроизведения пользователя и опубликуйте задачу через GitHub CLI."
 
 export const Plugin = define({
   id: "opencode.skill",

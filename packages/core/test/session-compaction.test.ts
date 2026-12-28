@@ -361,7 +361,7 @@ test("compaction prompt requires the checkpoint headings in order", () => {
 })
 
 test("compaction update prompt rewrites legacy checkpoints only when asked", () => {
-  const rewrite = "The existing checkpoint was written with an earlier format"
+  const rewrite = "Существующая контрольная точка написана в раннем формате"
   expect(SessionCompaction.buildPrompt(true, true)).toContain(rewrite)
   expect(SessionCompaction.buildPrompt(true)).not.toContain(rewrite)
   expect(SessionCompaction.buildPrompt(false, true)).not.toContain(rewrite)
@@ -369,7 +369,7 @@ test("compaction update prompt rewrites legacy checkpoints only when asked", () 
 
 test("compaction prompts prohibit task execution", () => {
   for (const update of [false, true])
-    expect(SessionCompaction.buildPrompt(update)).toContain("Do not continue the task or call tools")
+    expect(SessionCompaction.buildPrompt(update)).toContain("Не продолжайте задачу и не вызывайте инструменты")
 })
 
 it.effect("auto compaction estimates current content against the buffered prompt ceiling", () =>
@@ -692,7 +692,7 @@ it.effect("manual compaction summarizes short context instead of no-op", () =>
     yield* hooks.register("session", "compaction", (event) =>
       Effect.sync(() => {
         hooked = event.messages.length
-        expect(JSON.stringify(event.messages)).not.toContain("Summarize only what")
+        expect(JSON.stringify(event.messages)).not.toContain("Обобщайте только то")
       }),
     )
     const messages = [
@@ -744,7 +744,7 @@ it.effect("manual compaction summarizes short context instead of no-op", () =>
     expect(JSON.stringify(requests[0]?.messages)).toContain("Use Effect services and generators.")
     expect(JSON.stringify(requests[0]?.messages)).toContain("User shell pwd completed: /project")
     expect(requests[0]?.messages).toHaveLength(hooked + 1)
-    expect(JSON.stringify(requests[0]?.messages.at(-1))).toContain("Summarize only what")
+    expect(JSON.stringify(requests[0]?.messages.at(-1))).toContain("Обобщайте только то")
     expect(JSON.stringify(requests[0]?.messages)).not.toContain("display-only-output")
     // The compaction message carries its own request usage so clients can show what compacting cost.
     expect(yield* store.context(sessionID)).toMatchObject([

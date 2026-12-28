@@ -1,7 +1,7 @@
-Create and update a todo list for the current session. The user sees it as your working plan.
+Создайте и обновляйте список задач для текущей сессии. Пользователь видит его как ваш рабочий план.
 
-Use it proactively when a task has 3 or more distinct steps, or when the user gives several tasks or asks for a todo list. Skip it for a single simple task or a purely conversational request. When in doubt, use it.
+Используйте его проактивно, когда задача содержит 3 или более отдельных шагов, либо когда пользователь даёт несколько задач или просит список задач. Пропускайте для одной простой задачи или чисто разговорного запроса. Если сомневаетесь, используйте.
 
-- Send the full list on every call; it replaces the previous one.
-- Mark items `in_progress` when you start them and `completed` as soon as they're actually done.
-- Only call it when the list changes.
+- Отправляйте полный список при каждом вызове; он заменяет предыдущий.
+- Отмечайте пункты `in_progress`, когда начинаете их, и `completed`, как только они действительно выполнены.
+- Вызывайте инструмент только когда список изменился.

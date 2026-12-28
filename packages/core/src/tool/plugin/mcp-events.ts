@@ -12,11 +12,11 @@ const EventType = Schema.Struct({
   event: Schema.String,
   description: Schema.optional(Schema.String),
   args: Schema.optional(
-    Schema.Record(Schema.String, Schema.Unknown).annotate({ description: "JSON Schema of the trigger's args" }),
+    Schema.Record(Schema.String, Schema.Unknown).annotate({ description: "JSON Schema аргументов триггера" }),
   ),
   data: Schema.optional(
     Schema.Record(Schema.String, Schema.Unknown).annotate({
-      description: "JSON Schema of the data each event carries",
+      description: "JSON Schema данных, которые несёт каждое событие",
     }),
   ),
 })
@@ -32,9 +32,9 @@ export const Plugin = {
         editor.add({
           name: "list_mcp_events",
           options: { namespace: "opencode", codemode: { idempotent: true } },
-          description: "List the events an MCP server sends. Use one as an automation's event trigger.",
+          description: "Перечисляет события, которые отправляет MCP-сервер. Используйте одно как триггер события автоматизации.",
           input: Schema.Struct({
-            server: Schema.String.annotate({ description: "MCP server name as configured" }),
+            server: Schema.String.annotate({ description: "Имя MCP-сервера как в конфигурации" }),
           }),
           output: Schema.Struct({ events: Schema.Array(EventType) }),
           execute: (input, context) =>

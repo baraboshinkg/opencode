@@ -4,17 +4,17 @@ import { SessionSystemPrompt } from "@opencode/core/session/system-prompt"
 test("renders the default system prompt instructions", () => {
   const prompt = SessionSystemPrompt.make(["edit", "read", "shell"])
   expect(prompt).not.toContain("${OPENCODE_TOOL_GUIDANCE}")
-  expect(prompt).toContain("Use the edit tool for targeted changes to existing text files")
-  expect(prompt).not.toContain("use the `question` tool")
+  expect(prompt).toContain("Используйте инструмент edit для точечных изменений существующих текстовых файлов")
+  expect(prompt).not.toContain("инструмент `question` вместо вопроса")
 })
 
 test("renders question guidance only when the question tool is available", () => {
   const withQuestion = SessionSystemPrompt.make(["execute", "question"])
   expect(withQuestion).not.toContain("${OPENCODE_TOOL_GUIDANCE}")
-  expect(withQuestion).toContain("use the `question` tool instead of asking in plain text")
-  expect(withQuestion).toContain("at the end of a turn")
+  expect(withQuestion).toContain("используйте инструмент `question` вместо вопроса обычным текстом")
+  expect(withQuestion).toContain("включая конец хода")
 
   const withoutQuestion = SessionSystemPrompt.make(["execute", "subagent"])
   expect(withoutQuestion).not.toContain("${OPENCODE_TOOL_GUIDANCE}")
-  expect(withoutQuestion).not.toContain("use the `question` tool")
+  expect(withoutQuestion).not.toContain("инструмент `question`")
 })

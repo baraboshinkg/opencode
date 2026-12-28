@@ -23,11 +23,11 @@ import { SessionSchema } from "../../session/schema.js"
 export const name = "classify"
 
 export const description = [
-  "A fast classifier: labels content, answers yes/no and rates on a scale, with probabilities instead of text. It can't reason or write.",
-  "Use it instead of judging items yourself to label, filter or rate many of them, or for a calibrated yes/no.",
-  '"predicate": how likely a statement is true. "choice": one value from a fixed set. "score": ordered levels, lowest first.',
-  'Split vague judgments into small checkable ones and combine them in code: instead of "Is this review negative?", ask "The reviewer asks for a refund.", "The reviewer mentions a defect." and score their tone.',
-  "Ask every question about one input in one call; run inputs in parallel.",
+  "Быстрый классификатор: маркирует содержимое, отвечает да/нет и оценивает по шкале вероятностями вместо текста. Он не рассуждает и не пишет.",
+  "Используйте его вместо собственной оценки, чтобы маркировать, фильтровать или оценивать множество элементов, либо для калиброванного да/нет.",
+  '"predicate": насколько утверждение вероятно истинно. "choice": одно значение из фиксированного набора. "score": упорядоченные уровни, от низшего к высшему.',
+  'Разбивайте размытые суждения на маленькие проверяемые и объединяйте их в коде: вместо "Негативен ли этот отзыв?" спросите "Рецензент просит возврат средств.", "Рецензент упоминает дефект." и оцените их тон.',
+  "Задавайте все вопросы об одном входе в одном вызове; входы обрабатывайте параллельно.",
 ].join("\n")
 
 const Part = Schema.Union([DecisionTextPart, DecisionJsonPart]).annotate({
@@ -48,7 +48,7 @@ const Choice = Schema.Union([
 export const Input = Schema.Struct({
   // An array is always parts; any other object is one part if it is one, else one JSON part.
   input: Schema.Union([Schema.String, Parts, Schema.Record(Schema.String, Schema.Json)])
-    .annotate({ description: "The content to classify: text, parts, or one JSON object." })
+    .annotate({ description: "Содержимое для классификации: текст, части или один JSON-объект." })
     .pipe(
       Schema.decodeTo(Parts, {
         decode: SchemaGetter.transform((input) => {
@@ -78,9 +78,9 @@ export const Input = Schema.Struct({
     }),
   )
     .check(Schema.isMinLength(1))
-    .annotate({ description: "Unique names; answers are keyed by name." }),
+    .annotate({ description: "Уникальные имена; ответы индексируются по имени." }),
   model: Schema.optionalKey(Schema.String).annotate({
-    description: 'Omit unless the user names a decision model ("providerID/modelID").',
+    description: 'Опустите, если пользователь не называет модель принятия решений ("providerID/modelID").',
   }),
 })
 

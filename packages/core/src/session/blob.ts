@@ -354,6 +354,42 @@ export const read = Effect.fnUntraced(function* (db: DatabaseService, hash: Blob
   return legacy && { mime: legacy.mime, data: legacy.data }
 })
 
+/**
+ * One blob's type, optional name and bytes for a ref owned by `sessionID`. A session can read a blob only through
+ * its own durable ref row (`blob_ref_v2` or legacy `blob_ref`); a ref belonging only to another session is not found.
+ */
+export const readRef = Effect.fnUntraced(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+  ref: SessionStored.Ref,
+) {
+  const hash = SessionStored.refHash(ref)
+  const own = yield* db
+    .select({ mime: BlobV2Table.mime, name: BlobV2Table.name })
+    .from(BlobRefTable)
+    .innerJoin(BlobV2Table, eq(BlobV2Table.id, BlobRefTable.blob_id))
+    .where(and(eq(BlobRefTable.session_id, sessionID), eq(BlobV2Table.hash, hash)))
+    .limit(1)
+    .get()
+    .pipe(Effect.orDie)
+  if (own) {
+    const store = yield* blobStore
+    if (store !== undefined) {
+      const data = yield* Effect.promise(() => readFile(store.path(hash)).catch(() => undefined))
+      if (data !== undefined) return { mime: own.mime, name: own.name ?? undefined, data }
+    }
+  }
+  const legacy = yield* db
+    .select({ mime: LegacyBlobTable.mime, data: LegacyBlobTable.data })
+    .from(LegacyBlobRefTable)
+    .innerJoin(LegacyBlobTable, eq(LegacyBlobTable.hash, LegacyBlobRefTable.hash))
+    .where(and(eq(LegacyBlobRefTable.session_id, sessionID), eq(LegacyBlobTable.hash, hash)))
+    .limit(1)
+    .get()
+    .pipe(Effect.orDie)
+  return legacy && { mime: legacy.mime, data: legacy.data }
+})
+
 /** The row a ref keeps its blob alive for: a message at its `seq`, or a pending inbox row at its `enqueued_seq`. */
 export interface Owner {
   readonly sessionID: SessionSchema.ID

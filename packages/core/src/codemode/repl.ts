@@ -30,7 +30,7 @@ export const SUBAGENT_IDLE_TTL_MS = 5 * 60_000
 const WARM_SESSION_OVERHEAD_BYTES = 600 * 1024
 export const NOTICE_KIND = "repl-reset"
 export const EMPTY_NOTICE =
-  "The Code Mode REPL is empty: variables, functions, and classes from earlier execute calls do not exist here (even if a compaction summary lists them). Redefine what you need before using it, and check before repeating side-effecting actions."
+  "Code Mode REPL пуст: переменные, функции и классы из предыдущих вызовов execute здесь не существуют (даже если итоговая сводка сжатия их перечисляет). Переопределите нужное перед использованием и проверяйте перед повторным выполнением побочных действий."
 
 let cachedBuildId: string | undefined
 function currentBuildId(): string {

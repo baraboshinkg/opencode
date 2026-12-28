@@ -1160,18 +1160,20 @@ describe("ShellTool", () => {
             (block) => block._tag === "tool",
           )
           expect(pinned.map(CodeModeCatalog.key)).toEqual(["tool:shell"])
-          expect(pinned[0]!.text).toContain("Execute a shell command and return its output.")
-          expect(pinned[0]!.text).toContain("A command still running after its timeout is stopped and the call throws.")
+          expect(pinned[0]!.text).toContain("Выполняет команду оболочки и возвращает её вывод.")
+          expect(pinned[0]!.text).toContain(
+            "Команда, всё ещё работающая после тайм-аута, останавливается, и вызов завершается ошибкой.",
+          )
           expect(pinned[0]!.text).toContain("timeout?:")
           expect(pinned[0]!.text).toContain(
-            "Stops the command and throws after this many milliseconds (default 600000, max 7200000).",
+            "Останавливает команду и выбрасывает ошибку через указанное число миллисекунд (по умолчанию 600000, максимум 7200000).",
           )
           expect(pinned[0]!.text).not.toContain("background?:")
-          expect(pinned[0]!.text).not.toContain("after their timeout move to the background")
-          expect(pinned[0]!.text).not.toContain("Background commands return immediately")
+          expect(pinned[0]!.text).not.toContain("Команды, всё ещё работающие после тайм-аута, переносятся в фон.")
+          expect(pinned[0]!.text).not.toContain("Фоновые команды возвращают управление сразу")
           expect(pinned[0]!.text).toContain("truncated: boolean")
           expect(pinned[0]!.text).not.toContain("shellID")
-          expect(pinned[0]!.text).toContain("there are no separate stdout or stderr fields")
+          expect(pinned[0]!.text).toContain("отдельных полей stdout и stderr нет")
           expect(pinned[0]!.text).not.toContain("persistent?:")
           expect(pinned[0]!.text).not.toContain(ShellPersistent.wording.marker)
           expect(pinned[0]!.text).not.toContain(ShellPersistent.wording.cleanup)
@@ -1711,7 +1713,7 @@ describe("ShellTool", () => {
           const result = yield* Fiber.join(script)
           const jobID = String(result.metadata?.jobID)
           expect(result.output.output).toContain(
-            `Script ${jobID} is still running after 1 minute and moved to the background.`,
+            `Сценарий ${jobID} всё ещё выполняется после 1 мин и перенесён в фон.`,
           )
           yield* Effect.promise(() => Bun.write(path.join(tmp.path, "release"), ""))
           // The script got the shell's real result, not a "moved to the background" stand-in.
@@ -1784,7 +1786,7 @@ describe("ShellTool", () => {
           Effect.gen(function* () {
             const definitions = yield* toolDefinitions(registry)
             const definition = definitions.find((tool) => tool.name === "shell")
-            expect(definition?.description).toStartWith("Execute a shell command and return its output.")
+            expect(definition?.description).toStartWith("Выполняет команду оболочки и возвращает её вывод.")
             expect(definition?.description).not.toContain(ShellPersistent.wording.cleanup)
             expect(definition?.inputSchema).not.toHaveProperty("properties.timeout.maximum")
             expect(definition?.inputSchema).not.toHaveProperty("properties.persistent")
@@ -2983,7 +2985,7 @@ describe("ShellTool", () => {
             },
             {
               type: "text",
-              text: "You will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
+              text: ShellTool.backgroundInstruction(false),
             },
           ])
           expect((yield* shell.list()).map((info) => info.id)).toContain(id)
@@ -3257,7 +3259,7 @@ describe("ShellTool", () => {
           })
           expect(settled.content?.[1]).toEqual({
             type: "text",
-            text: "You will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes.",
+            text: ShellTool.backgroundInstruction(false),
           })
           yield* Effect.sleep(Duration.millis(100))
           expect((yield* shell.get(id)).status).toBe("running")

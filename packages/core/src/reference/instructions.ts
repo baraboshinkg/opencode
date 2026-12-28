@@ -22,7 +22,7 @@ const entries = (references: ReadonlyArray<typeof Summary.Type>) =>
 
 const render = (references: ReadonlyArray<typeof Summary.Type>) =>
   [
-    "Project references provide additional directories that can be accessed when relevant.",
+    "Ссылки проекта предоставляют дополнительные каталоги, к которым можно обращаться при необходимости.",
     "<available_references>",
     ...entries(references),
     "</available_references>",
@@ -34,11 +34,11 @@ const update = Instructions.listUpdate<typeof Summary.Type>({
   entries,
   render,
   text: {
-    replaced: "The available project references have changed. This list supersedes the previous reference list.",
-    added: "New project references are available in addition to those previously listed:",
+    replaced: "Доступные ссылки проекта изменились. Этот список заменяет предыдущий список ссылок.",
+    added: "Доступны новые ссылки проекта в дополнение к ранее перечисленным:",
     changed:
-      "The following project references have changed. Each entry replaces the previously listed reference with the same name:",
-    removed: (names) => `The following project references are no longer available and must not be used: ${names}.`,
+      "Следующие ссылки проекта изменились. Каждая запись заменяет ранее перечисленную ссылку с тем же именем:",
+    removed: (names) => `Следующие ссылки проекта больше недоступны, их нельзя использовать: ${names}.`,
   },
 })
 
@@ -71,7 +71,7 @@ const layer = Layer.effect(
             initial: render,
             changed: update,
             removed: () =>
-              "Project reference guidance is no longer available. Do not use previously listed references.",
+              "Руководство по ссылкам проекта больше недоступно. Не используйте ранее перечисленные ссылки.",
           },
         })
       }),

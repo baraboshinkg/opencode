@@ -13,19 +13,19 @@ import { Permission } from "../../permission.js"
 
 export const name = "request_secret"
 
-export const description = `Request a named environment secret (such as an API key) from the user via a masked, write-only UI prompt.
-Use this tool when a command or task requires an environment variable secret (e.g. ELEVENLABS_API_KEY) that is not currently configured.
-The user enters the secret directly into OpenCode's local secret store; this tool returns only confirmation that it is set and injected into shell commands (outputs are best-effort scrubbed).`
+export const description = `Запрашивает у пользователя именованный секрет окружения (например, API-ключ) через замаскированный UI-запрос только для записи.
+Используйте этот инструмент, когда команда или задача требует секрет переменной окружения (например, ELEVENLABS_API_KEY), который сейчас не настроен.
+Пользователь вводит секрет прямо в локальное хранилище секретов OpenCode; инструмент возвращает только подтверждение, что он задан и внедрён в команды оболочки (выводы по возможности вычищаются).`
 
 export const Input = Schema.Struct({
   name: EnvSecret.Name.annotate({
-    description: "Environment variable name to request (uppercase POSIX identifier, e.g. ELEVENLABS_API_KEY)",
+    description: "Имя переменной окружения для запроса (идентификатор в верхнем регистре POSIX, например ELEVENLABS_API_KEY)",
   }),
   reason: Schema.optionalKey(Schema.String).annotate({
-    description: "Short explanation shown to the user describing why this secret is needed",
+    description: "Краткое объяснение для пользователя, зачем нужен этот секрет",
   }),
   scope: Schema.optionalKey(EnvSecret.Scope).annotate({
-    description: "Suggested scope for storing the secret: project (default) or global",
+    description: "Предлагаемая область хранения секрета: project (по умолчанию) или global",
   }),
 })
 

@@ -121,7 +121,7 @@ export const Plugin = define({
                         yield* sessions.prompt({
                           ...input.prompt,
                           sessionID: child.id,
-                          text: ["You are a subagent spawned by another session.", text].join("\n"),
+                          text: ["Вы — субагент, запущенный другой сессией.", text].join("\n"),
                           resume: false,
                         })
                         const recovery = {

@@ -17,9 +17,9 @@ export const name = "write"
 // TODO: Revisit whether model-facing mutation schemas should prefer absolute `filePath` naming for trained-in compatibility after evaluating model behavior.
 export const Input = Schema.Struct({
   path: Schema.String.annotate({
-    description: "Path to the file to write to",
+    description: "Путь к файлу для записи",
   }),
-  content: Schema.String.annotate({ description: "Content to write to the file" }),
+  content: Schema.String.annotate({ description: "Содержимое для записи в файл" }),
 })
 
 export const Output = Schema.String
@@ -45,13 +45,13 @@ export const Plugin = {
                 codemode: {
                   pinned: true,
                   description:
-                    "Create a new file or overwrite an existing file on the local filesystem, creating missing parent directories automatically. Prefer `edit` for partial changes to existing files.",
+                    "Создаёт новый файл или перезаписывает существующий на локальной файловой системе, автоматически создавая отсутствующие родительские каталоги. Для частичных изменений существующих файлов предпочитайте `edit`.",
                 },
                 permission: "edit",
               }
             : { codemode: false, permission: "edit" },
           description:
-            "Writes a file to the local filesystem, overwriting if one exists.\n\nMissing parent directories are created automatically.\n\nUse this tool to create new files or overwrite existing files. For partial changes, use the edit tool instead.",
+            "Записывает файл на локальную файловую систему, перезаписывая существующий.\n\nОтсутствующие родительские каталоги создаются автоматически.\n\nИспользуйте этот инструмент для создания новых файлов или перезаписи существующих. Для частичных изменений используйте инструмент edit.",
           input: Input,
           output: Output,
           execute: (input, context) =>

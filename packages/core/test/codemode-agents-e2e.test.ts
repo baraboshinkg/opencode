@@ -434,13 +434,13 @@ describe("agent()", () => {
         },
       })
       expect(text(child[0]!)).toContain("Find bugs in src")
-      expect(text(child[1]!)).toContain("does not match the required schema")
+      expect(text(child[1]!)).toContain("Результат не соответствует требуемой схеме")
       // Only children with a schema see the tool.
       expect(requests.filter((request) => request.model.id === "build").flatMap(toolNames)).not.toContain(
         "structured_output",
       )
       // The registered plugin is what makes the parent get the guide.
-      expect(JSON.stringify(requests.find((request) => request.model.id === "build"))).toContain("llm() in Code Mode")
+      expect(JSON.stringify(requests.find((request) => request.model.id === "build"))).toContain("llm() в Code Mode")
       const [session] = (yield* h.sessions.list({ parentID: h.parent.id })).data
       expect(session?.title).toBe("bug hunt")
       expect(session && CodeModeAgents.isClosedWorker(session.id, session.metadata)).toBe(true)
@@ -518,7 +518,7 @@ describe("agent()", () => {
       expect(toolNames(parent)).toContain("subagent")
       expect(toolNames(child)).not.toContain("subagent")
       expect(JSON.stringify(parent.system)).toContain("await agent(")
-      expect(JSON.stringify(child.system)).toContain("## llm() in Code Mode")
+      expect(JSON.stringify(child.system)).toContain("## llm() в Code Mode")
       expect(JSON.stringify(child.system)).not.toContain("await agent(")
     }),
   )
@@ -582,15 +582,15 @@ describe("agent()", () => {
       yield* h.llm.push(TestLLM.text("I forgot", "miss-1"), TestLLM.text("Still forgot", "miss-2"))
       const data = yield* implementation.agent.start(input, execution)
       const childID = Session.ID.make(data.childSessionID)
-      const reminder = `You ended without calling ${CodeModeAgents.OUTPUT_TOOL}. Call it now with your result, and do nothing else.`
+      const reminder = `Вы завершили ответ, не вызвав ${CodeModeAgents.OUTPUT_TOOL}. Вызовите его сейчас со своим результатом и больше ничего не делайте.`
 
       // The task and its one reminder both answer in text, so this attempt ends with the schema miss.
       const first = yield* Effect.flip(implementation.agent.wait(data, input, execution))
-      expect(first.message).toContain("finished without returning a result")
+      expect(first.message).toContain("не вернув результат, соответствующий схеме")
 
       // A resumed wait re-enters attempt() with the reminder already the latest user turn. It must not send it again.
       const second = yield* Effect.flip(implementation.agent.wait(data, input, execution))
-      expect(second.message).toContain("finished without returning a result")
+      expect(second.message).toContain("не вернув результат, соответствующий схеме")
       const reminders = (yield* h.sessions.messages({ sessionID: childID, type: "user" })).filter(
         (message) => message.type === "user" && message.text === reminder,
       )
@@ -993,7 +993,7 @@ describe("agent concurrency slot cancellation", () => {
       expect(guide).toBeDefined()
       if (guide !== undefined) {
         const text = yield* guide.read
-        expect(typeof text === "string" && text).toContain("## llm() in Code Mode")
+        expect(typeof text === "string" && text).toContain("## llm() в Code Mode")
         expect(typeof text === "string" && text).not.toContain("agent.start(")
         expect(text).not.toBe(Instructions.removed)
       }
@@ -1032,7 +1032,7 @@ describe("agent.start() worker handles", () => {
       expect(text(child[1]!)).toContain("Turn 1")
       expect(text(child[1]!)).toContain("Turn 2")
       expect(toolNames(child[2]!)).toContain("structured_output")
-      expect(text(child[3]!)).toContain("You ended without calling structured_output")
+      expect(text(child[3]!)).toContain("Вы завершили ответ, не вызвав structured_output")
 
       const workerSession = yield* h.sessions.get(Session.ID.make(parsed.id))
       expect(workerSession.permissions).toContainEqual({ action: "structured_output", resource: "*", effect: "allow" })
@@ -1317,7 +1317,7 @@ describe("agent.start() worker handles", () => {
         messageID: SessionMessage.ID.make("msg_so"),
         call: { type: "tool-call", id: "call-so", name: "execute", input: { code } },
       })
-      const msg = "structured_output must be called directly, not inside execute."
+      const msg = "structured_output должен вызываться напрямую, а не внутри execute."
       expect(JSON.parse((res.output as { output: string }).output)).toEqual([msg, msg])
     }),
   )
@@ -1385,13 +1385,13 @@ describe("subagent_join", () => {
       yield* h.sessions.wait(job.sessionID)
       yield* assertStillRunning(runFiber)
       const before = yield* h.llm.requests()
-      expect(before.some((request) => text(request).includes("You ended without calling structured_output"))).toBe(
+      expect(before.some((request) => text(request).includes("Вы завершили ответ, не вызвав structured_output"))).toBe(
         false,
       )
       yield* finishBackground(h, job)
       expect(JSON.parse(yield* Fiber.join(runFiber))).toEqual({ bugs: ["off by one"] })
       const after = yield* h.llm.requests()
-      expect(after.some((request) => text(request).includes("You ended without calling structured_output"))).toBe(false)
+      expect(after.some((request) => text(request).includes("Вы завершили ответ, не вызвав structured_output"))).toBe(false)
     }),
   )
 
@@ -1459,13 +1459,13 @@ describe("subagent_join", () => {
       yield* h.sessions.wait(job.sessionID)
       yield* assertStillRunning(runFiber)
       const before = yield* h.llm.requests()
-      expect(before.some((request) => text(request).includes("You ended without calling structured_output"))).toBe(
+      expect(before.some((request) => text(request).includes("Вы завершили ответ, не вызвав structured_output"))).toBe(
         false,
       )
       yield* finishBackground(h, job)
       expect(JSON.parse(yield* Fiber.join(runFiber))).toEqual({ n: 1 })
       const after = yield* h.llm.requests()
-      expect(after.some((request) => text(request).includes("You ended without calling structured_output"))).toBe(false)
+      expect(after.some((request) => text(request).includes("Вы завершили ответ, не вызвав structured_output"))).toBe(false)
     }),
   )
 
@@ -1547,11 +1547,11 @@ describe("subagent_join", () => {
         const prompt = text(child)
         expect(prompt).toContain("Frame check")
         if (join) {
-          expect(prompt).not.toContain("wait for it before finishing")
-          expect(prompt).not.toContain("Anything still running when the worker closes is stopped")
+          expect(prompt).not.toContain("дождитесь её завершения, прежде чем завершать ход")
+          expect(prompt).not.toContain("Всё ещё работающее при закрытии воркера будет остановлено")
         } else {
           expect(prompt).toContain(
-            "wait for it before finishing instead of ending your turn early. Anything still running when the worker closes is stopped.",
+            "дождитесь её завершения, прежде чем завершать ход. Всё ещё работающее при закрытии воркера будет остановлено.",
           )
         }
       }),
@@ -1666,7 +1666,7 @@ describe("subagent_join", () => {
       const parsed = JSON.parse(yield* Fiber.join(runFiber))
       expect(parsed.ok).toBe(false)
       expect(parsed.message).toContain("Quota exhausted")
-      expect(parsed.message).not.toContain("finished without returning a result")
+      expect(parsed.message).not.toContain("не вернув результат, соответствующий схеме")
     }),
   )
 
@@ -1707,7 +1707,7 @@ describe("subagent_join", () => {
       yield* Deferred.succeed(bg.checkpoint, undefined)
       const parsed = JSON.parse(yield* Fiber.join(runFiber))
       expect(parsed.results[0].status).toBe("rejected")
-      expect(parsed.results[0].message).toContain("interrupted")
+      expect(parsed.results[0].message).toContain("прерван")
       expect(parsed.results[1]).toEqual({ status: "fulfilled", value: "B done" })
       const closedA = yield* h.sessions.get(childA)
       expect(CodeModeAgents.isClosedWorker(childA, closedA.metadata)).toBe(true)
@@ -1760,7 +1760,7 @@ describe("subagent_join", () => {
       yield* finishBackground(h, job)
       expect(JSON.parse(yield* Fiber.join(runFiber))).toEqual({ bugs: ["attempt-2"] })
       const requests = (yield* h.llm.requests()).filter((request) => request.model.id === "reviewer")
-      expect(requests.some((request) => text(request).includes("You ended without calling structured_output"))).toBe(true)
+      expect(requests.some((request) => text(request).includes("Вы завершили ответ, не вызвав structured_output"))).toBe(true)
     }),
   )
 

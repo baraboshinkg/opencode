@@ -20,23 +20,23 @@ export const Input = Schema.Struct({
   pattern: FileSystem.GrepInput.fields.pattern
     .check(Schema.isMinLength(1, { message: "Pattern must not be empty" }))
     .annotate({
-      description: "Regular expression or literal text to match in file contents.",
+      description: "Регулярное выражение или буквальный текст для поиска в содержимом файлов.",
     }),
   path: Schema.optionalKey(RelativePath).annotate({
-    description: "File or directory to search. Defaults to the current working directory.",
+    description: "Файл или каталог для поиска. По умолчанию текущий рабочий каталог.",
   }),
   include: FileSystem.GrepInput.fields.include.annotate({
-    description: 'Glob pattern to filter files (for example, "*.js" or "*.{ts,tsx}")',
+    description: 'Шаблон glob для фильтрации файлов (например, "*.js" или "*.{ts,tsx}")',
   }),
   literal: FileSystem.GrepInput.fields.literal.annotate({
     description:
-      "Treat `pattern` as exact text instead of a regular expression (default: false). When true, alternation (`|`) and other regex operators are matched literally; omit `literal` for regex searches.",
+      "Считать `pattern` точным текстом, а не регулярным выражением (по умолчанию false). При true чередование (`|`) и другие операторы regex сопоставляются буквально; для поиска по regex опустите `literal`.",
   }),
   caseSensitive: FileSystem.GrepInput.fields.caseSensitive.annotate({
-    description: "Use case-sensitive matching (default: true).",
+    description: "Учитывать регистр при поиске (по умолчанию true).",
   }),
   limit: FileSystem.GrepInput.fields.limit.annotate({
-    description: `Maximum number of matching lines to return (default: ${FileSystem.DEFAULT_SEARCH_LIMIT})`,
+    description: `Максимальное число совпадающих строк (по умолчанию ${FileSystem.DEFAULT_SEARCH_LIMIT})`,
   }),
 })
 
@@ -94,7 +94,7 @@ export const Plugin = {
           name,
           options: { codemode: false },
           description:
-            "Search file contents using ripgrep's regular expression syntax or literal text matching. Use it to locate specific code, symbols, or text patterns, and narrow searches with `path` or `include`. Returns matching file paths, line numbers, and line previews.",
+            "Ищет содержимое файлов с помощью синтаксиса регулярных выражений ripgrep или буквального текста. Используйте для нахождения конкретного кода, символов или текстовых шаблонов и сужайте поиск с помощью `path` или `include`. Возвращает пути совпадающих файлов, номера строк и краткие фрагменты строк.",
           input: Input,
           output: Output,
           execute: (input, context) =>

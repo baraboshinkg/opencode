@@ -16,15 +16,15 @@ import { Permission } from "../../permission.js"
 export const name = "glob"
 
 export const Input = Schema.Struct({
-  pattern: FileSystem.GlobInput.fields.pattern.annotate({ description: "Glob pattern to match files against" }),
+  pattern: FileSystem.GlobInput.fields.pattern.annotate({ description: "Шаблон glob для поиска файлов" }),
   path: Schema.optionalKey(RelativePath).annotate({
-    description: "Directory to search. Defaults to the current working directory.",
+    description: "Каталог для поиска. По умолчанию текущий рабочий каталог.",
   }),
   hidden: FileSystem.GlobInput.fields.hidden.annotate({
-    description: "Include hidden files and directories (default: false).",
+    description: "Включать скрытые файлы и каталоги (по умолчанию false).",
   }),
   limit: FileSystem.GlobInput.fields.limit.annotate({
-    description: `Maximum number of matching files to return (default: ${FileSystem.DEFAULT_SEARCH_LIMIT})`,
+    description: `Максимальное число найденных файлов (по умолчанию ${FileSystem.DEFAULT_SEARCH_LIMIT})`,
   }),
 })
 
@@ -56,7 +56,7 @@ export const Plugin = {
         editor.add({
           name,
           options: { codemode: false },
-          description: 'Search file paths using a glob pattern (examples: "**/*.ts", "src/**/*.tsx").',
+          description: 'Ищет пути к файлам по шаблону glob (примеры: "**/*.ts", "src/**/*.tsx").',
           input: Input,
           output: Output,
           execute: (input, context) =>

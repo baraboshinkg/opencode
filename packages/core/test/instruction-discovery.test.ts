@@ -181,7 +181,7 @@ describe("InstructionDiscovery", () => {
         })
       })
       const modified = (yield* readUpdate(yield* discovery.load(), initial)).text
-      expect(modified).toContain("The instructions from /repo/AGENTS.md changed. Here's the diff:")
+      expect(modified).toContain("Инструкции из /repo/AGENTS.md изменились. Вот diff:")
       expect(modified).toContain("-old\n+new")
       expect(modified).not.toContain("global")
 
@@ -195,16 +195,16 @@ describe("InstructionDiscovery", () => {
         })
       })
       expect((yield* readUpdate(yield* discovery.load(), rewritten)).text).toBe(
-        "The instructions changed:\nInstructions from: /repo/AGENTS.md\nnew",
+        "Инструкции изменились:\nИнструкции из: /repo/AGENTS.md\nnew",
       )
 
       yield* discovery.transform((editor) => {
         editor.add(file("/repo/packages/AGENTS.md", "package"))
       })
       const structural = (yield* readUpdate(yield* discovery.load(), initial)).text
-      expect(structural).toContain("The instructions from /global/AGENTS.md no longer apply.")
-      expect(structural).toContain("New instructions apply from:\nInstructions from: /repo/packages/AGENTS.md\npackage")
-      expect(structural).not.toContain("Instructions from: /global/AGENTS.md\nglobal")
+      expect(structural).toContain("Инструкции из /global/AGENTS.md больше не применяются.")
+      expect(structural).toContain("Новые инструкции применяются из:\nИнструкции из: /repo/packages/AGENTS.md\npackage")
+      expect(structural).not.toContain("Инструкции из: /global/AGENTS.md\nglobal")
     }).pipe(Effect.provide(AppNodeBuilder.build(LayerNode.group([InstructionDiscovery.node, Bus.node])))),
   )
 })
@@ -257,10 +257,10 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           const initialized = yield* readInitial(yield* discovery.load())
           expect(initialized.text).toBe(
             [
-              `Instructions from: ${globalFile}\nglobal`,
-              `Instructions from: ${packageFile}\npackage`,
-              `Instructions from: ${projectFile}\nproject`,
-              `Instructions from: ${sharedFile}\nshared`,
+              `Инструкции из: ${globalFile}\nglobal`,
+              `Инструкции из: ${packageFile}\npackage`,
+              `Инструкции из: ${projectFile}\nproject`,
+              `Инструкции из: ${sharedFile}\nshared`,
             ].join("\n\n"),
           )
           expect(initialized.text).not.toContain("outside")
@@ -268,14 +268,14 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           yield* Effect.promise(() => fs.writeFile(packageFile, "changed"))
           yield* emitAndWait({ type: "update", path: packageFile })
           const changed = (yield* readUpdate(yield* discovery.load(), initialized)).text
-          expect(changed).toContain(`The instructions changed:\nInstructions from: ${packageFile}\nchanged`)
-          expect(changed).not.toContain(`Instructions from: ${globalFile}\nglobal`)
+          expect(changed).toContain(`Инструкции изменились:\nИнструкции из: ${packageFile}\nchanged`)
+          expect(changed).not.toContain(`Инструкции из: ${globalFile}\nglobal`)
 
           yield* Effect.promise(() => fs.rm(packageFile))
           yield* emitAndWait({ type: "delete", path: packageFile })
           const removed = (yield* readUpdate(yield* discovery.load(), initialized)).text
-          expect(removed).toContain(`The instructions from ${packageFile} no longer apply.`)
-          expect(removed).not.toContain(`Instructions from: ${globalFile}\nglobal`)
+          expect(removed).toContain(`Инструкции из ${packageFile} больше не применяются.`)
+          expect(removed).not.toContain(`Инструкции из: ${globalFile}\nglobal`)
 
           yield* Effect.promise(() => fs.rm(globalFile))
           yield* emitAndWait({ type: "delete", path: globalFile })
@@ -284,7 +284,7 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           yield* Effect.promise(() => fs.rm(sharedFile))
           yield* emitAndWait({ type: "delete", path: sharedFile })
           expect((yield* readUpdate(yield* discovery.load(), initialized)).text).toBe(
-            "Previously loaded instructions no longer apply.",
+            "Ранее загруженные инструкции больше не применяются.",
           )
         }).pipe(
           Effect.provide(
@@ -342,21 +342,21 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           // The unreachable URL and missing file are skipped without making AGENTS.md unavailable.
           expect(initialized.text).toBe(
             [
-              `Instructions from: ${agents}\nagents`,
-              `Instructions from: ${first}\nfirst`,
-              `Instructions from: ${second}\nsecond`,
-              `Instructions from: ${absolute}\nabsolute`,
-              `Instructions from: ${homeFile}\nhome`,
-              `Instructions from: ${noteTop}\nnote top`,
-              `Instructions from: ${noteNested}\nnote nested`,
-              `Instructions from: ${remote}\nremote`,
+              `Инструкции из: ${agents}\nagents`,
+              `Инструкции из: ${first}\nfirst`,
+              `Инструкции из: ${second}\nsecond`,
+              `Инструкции из: ${absolute}\nabsolute`,
+              `Инструкции из: ${homeFile}\nhome`,
+              `Инструкции из: ${noteTop}\nnote top`,
+              `Инструкции из: ${noteNested}\nnote nested`,
+              `Инструкции из: ${remote}\nremote`,
             ].join("\n\n"),
           )
 
           yield* Effect.promise(() => fs.writeFile(first, "changed"))
           yield* emitAndWait({ type: "update", path: first })
           expect((yield* readUpdate(yield* discovery.load(), initialized)).text).toBe(
-            `The instructions changed:\nInstructions from: ${first}\nchanged`,
+            `Инструкции изменились:\nИнструкции из: ${first}\nchanged`,
           )
           // File rescans reuse fetched URLs instead of requesting them again.
           expect(requests).toHaveLength(2)
@@ -411,13 +411,13 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           const discovery = yield* start(host({ event: { subscribe: () => Stream.fromPubSub(events) } }))
           const initialized = yield* readInitial(yield* discovery.load())
           expect(initialized.text).toBe(
-            [`Instructions from: ${first}\nfirst`, `Instructions from: ${remote}\nremote`].join("\n\n"),
+            [`Инструкции из: ${first}\nfirst`, `Инструкции из: ${remote}\nremote`].join("\n\n"),
           )
 
           yield* config.setEntries([configured([second, remote])])
           yield* triggerAndWait(PubSub.publish(events, configUpdated()).pipe(Effect.asVoid))
           expect((yield* readInitial(yield* discovery.load())).text).toBe(
-            [`Instructions from: ${second}\nsecond`, `Instructions from: ${remote}\nremote`].join("\n\n"),
+            [`Инструкции из: ${second}\nsecond`, `Инструкции из: ${remote}\nremote`].join("\n\n"),
           )
         }).pipe(
           Effect.provide(
@@ -475,9 +475,9 @@ describe("ConfigInstructionPlugin.Plugin", () => {
 
           expect(yield* load()).toBe(
             [
-              `Instructions from: ${claudeGlobal}\nclaude global`,
-              `Instructions from: ${packageClaude}\npackage claude`,
-              `Instructions from: ${projectAgents}\nproject agents`,
+              `Инструкции из: ${claudeGlobal}\nclaude global`,
+              `Инструкции из: ${packageClaude}\npackage claude`,
+              `Инструкции из: ${projectAgents}\nproject agents`,
             ].join("\n\n"),
           )
 
@@ -486,12 +486,12 @@ describe("ConfigInstructionPlugin.Plugin", () => {
             await fs.writeFile(path.join(global, "AGENTS.md"), "global agents")
           })
           const preferred = yield* load()
-          expect(preferred).toContain(`Instructions from: ${path.join(global, "AGENTS.md")}\nglobal agents`)
+          expect(preferred).toContain(`Инструкции из: ${path.join(global, "AGENTS.md")}\nglobal agents`)
           expect(preferred).not.toContain("claude global")
 
           const disabled = yield* load(false)
           expect(disabled).not.toContain("CLAUDE.md")
-          expect(disabled).toContain(`Instructions from: ${projectAgents}\nproject agents`)
+          expect(disabled).toContain(`Инструкции из: ${projectAgents}\nproject agents`)
         })
       }),
     ),
@@ -504,7 +504,7 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           const file = path.join(tmp.path, "AGENTS.md")
           yield* Effect.promise(() => fs.writeFile(file, ""))
           const discovery = yield* start()
-          expect((yield* readInitial(yield* discovery.load())).text).toBe(`Instructions from: ${file}\n`)
+          expect((yield* readInitial(yield* discovery.load())).text).toBe(`Инструкции из: ${file}\n`)
         }).pipe(
           Effect.provide(
             instructionLayer({
@@ -533,13 +533,13 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           yield* Effect.promise(() => fs.mkdir(directory, { recursive: true }))
           yield* Effect.promise(() => fs.writeFile(projectFile, "project"))
           const discovery = yield* start()
-          expect((yield* readInitial(yield* discovery.load())).text).toBe(`Instructions from: ${projectFile}\nproject`)
+          expect((yield* readInitial(yield* discovery.load())).text).toBe(`Инструкции из: ${projectFile}\nproject`)
 
           yield* Effect.promise(() => fs.writeFile(intermediate, "intermediate"))
           yield* emitAndWait({ type: "create", path: intermediate })
 
           expect((yield* readInitial(yield* discovery.load())).text).toBe(
-            [`Instructions from: ${projectFile}\nproject`, `Instructions from: ${intermediate}\nintermediate`].join(
+            [`Инструкции из: ${projectFile}\nproject`, `Инструкции из: ${intermediate}\nintermediate`].join(
               "\n\n",
             ),
           )
@@ -629,7 +629,7 @@ describe("ConfigInstructionPlugin.Plugin", () => {
               { path: path.join(directory, "CLAUDE.md"), type: "file" },
             ])
             expect((yield* readInitial(yield* discovery.load())).text).toBe(
-              `Instructions from: ${path.join(directory, "AGENTS.md")}\nproject`,
+              `Инструкции из: ${path.join(directory, "AGENTS.md")}\nproject`,
             )
           }).pipe(
             Effect.provide(
@@ -681,7 +681,7 @@ describe("ConfigInstructionPlugin.Plugin", () => {
     const readable = path.resolve("/repo/packages/AGENTS.md")
     return Effect.gen(function* () {
       const discovery = yield* start()
-      expect((yield* readInitial(yield* discovery.load())).text).toBe(`Instructions from: ${readable}\npackage`)
+      expect((yield* readInitial(yield* discovery.load())).text).toBe(`Инструкции из: ${readable}\npackage`)
     }).pipe(
       Effect.provide(
         instructionLayer({
@@ -802,9 +802,9 @@ describe("ConfigInstructionPlugin.Plugin", () => {
           expect(reads).toEqual([])
           expect((yield* readInitial(yield* discovery.load())).text).toBe(
             [
-              `Instructions from: ${globalFile}\nglobal-rules`,
-              `Instructions from: ${configuredFile}\nconfigured-rules`,
-              `Instructions from: ${remote}\nremote-rules`,
+              `Инструкции из: ${globalFile}\nglobal-rules`,
+              `Инструкции из: ${configuredFile}\nconfigured-rules`,
+              `Инструкции из: ${remote}\nremote-rules`,
             ].join("\n\n"),
           )
         }).pipe(

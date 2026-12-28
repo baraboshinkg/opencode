@@ -42,17 +42,17 @@ describe("InstructionBuiltIns", () => {
 
       expect(initialized.text).toBe(
         [
-          `Today's date: ${localDate(timestamp)}`,
+          `Сегодняшняя дата: ${localDate(timestamp)}`,
           "",
-          "Here is some useful information about the environment you are running in:",
+          "Вот полезная информация об окружении, в котором вы работаете:",
           "<env>",
-          `  Working directory: ${directory}`,
-          `  Workspace root folder: ${projectDirectory}`,
-          "  Is directory a git repo: yes",
-          `  Platform: ${process.platform}`,
+          `  Рабочий каталог: ${directory}`,
+          `  Корневой каталог проекта: ${projectDirectory}`,
+          "  Это git-репозиторий: да",
+          `  Платформа: ${process.platform}`,
           "</env>",
           "",
-          `Prefer ${temporary} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.`,
+          `Предпочитайте ${temporary} общим системным временным каталогам вроде /tmp; он заранее создан и одобрен для внешнего доступа.`,
         ].join("\n"),
       )
     }),
@@ -76,13 +76,13 @@ describe("InstructionBuiltIns", () => {
       )
       expect(movedToRemote.values["core/temp-dir"]).toBeUndefined()
       expect(movedToRemote.text).toContain(
-        `The server temporary directory ${temporary} no longer applies while running on another machine.`,
+        `Временный каталог сервера ${temporary} больше не применяется при работе на другой машине.`,
       )
 
       const movedBack = yield* readUpdate(yield* context.load(), movedToRemote)
       expect(movedBack.values["core/temp-dir"]).toBe(temporary)
       expect(movedBack.text).toContain(
-        `Prefer ${temporary} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.`,
+        `Предпочитайте ${temporary} общим системным временным каталогам вроде /tmp; он заранее создан и одобрен для внешнего доступа.`,
       )
     }),
   )
@@ -96,7 +96,7 @@ describe("InstructionBuiltIns", () => {
       yield* TestClock.setTime(timestamp + 24 * 60 * 60 * 1000)
       const refreshed = yield* readUpdate(yield* context.load(), initialized)
 
-      expect(refreshed.text).toBe(`Today's date is now: ${localDate(timestamp + 24 * 60 * 60 * 1000)}`)
+      expect(refreshed.text).toBe(`Сегодняшняя дата теперь: ${localDate(timestamp + 24 * 60 * 60 * 1000)}`)
     }),
   )
 

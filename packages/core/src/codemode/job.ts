@@ -19,16 +19,16 @@ import { ToolOutput } from "../tool-output.js"
 
 export function notice(job: Pick<Job.Info, "id" | "status" | "output" | "error">) {
   const state = job.status === "running" ? "cancelled" : job.status
-  const body = job.status === "running" ? "Interrupted by server restart." : (job.output ?? job.error ?? state)
+  const body = job.status === "running" ? "Выполнение прервано перезапуском сервера." : (job.output ?? job.error ?? state)
   return {
-    description: "Script",
+    description: "Сценарий",
     text: BackgroundResult.render(`kind="codemode" id="${job.id}" state="${state}"`, body),
     metadata: { source: "codemode", jobID: job.id, state },
   }
 }
 
 /** What a script that moved to the background reports on its call, before its result arrives as a notice. */
-export const backgrounded = (id: string) => `Script ${id} is still running; its result will arrive in this session.`
+export const backgrounded = (id: string) => `Сценарий ${id} всё ещё выполняется; его результат придёт в эту сессию.`
 
 /**
  * The notice ID for a run that no restart can resume: the run's own ascending ID behind `msg_`, so it sorts with the
@@ -36,15 +36,16 @@ export const backgrounded = (id: string) => `Script ${id} is still running; its 
  */
 export const noticeID = (runID: string) => SessionMessage.ID.make(`msg_${runID.replace(/^cmr?_/, "")}`)
 
-const BLOCK_TIMEOUT = "2 minutes"
+const BLOCK_TIMEOUT = Duration.minutes(2)
+const BLOCK_TIMEOUT_TEXT = "2 мин"
 
 // How long a call waited before its script moved to the background, as its receipt says it.
 const waited = (timeout: number | undefined) =>
   timeout === undefined
-    ? BLOCK_TIMEOUT
+    ? BLOCK_TIMEOUT_TEXT
     : timeout % 60_000 === 0
-      ? `${timeout / 60_000} minute${timeout === 60_000 ? "" : "s"}`
-      : `${timeout / 1000} seconds`
+      ? `${timeout / 60_000} мин`
+      : `${timeout / 1000} сек`
 
 type Execute = (context: Tool.Context) => Effect.Effect<Tool.NormalizedResult, Tool.Error>
 /** The execute call's own `timeout` and `background` inputs, which only exist with `full_codemode`. */
@@ -110,7 +111,7 @@ const finish = (
         // a failed handoff released the job, since a stop of this server's own interrupts the parking fiber; no next
         // server will report this script, so settle it as failed rather than leaving its notice to a restart.
         yield* restore(CodeModeTool.parkSaved(id))
-        return yield* Effect.fail(new Error("Interrupted by server restart."))
+        return yield* Effect.fail(new Error("Выполнение прервано перезапуском сервера."))
       }
       const text = Exit.isFailure(bounded) ? Cause.pretty(bounded.cause) : textOf(bounded.value.content)
       const body = single ? text : yield* truncate(output, text)
@@ -223,7 +224,7 @@ export const resume = Effect.fnUntraced(function* (input: {
   yield* input.jobs.start({
     id: input.background.id,
     type: "codemode",
-    title: "Code Mode script",
+    title: "Сценарий Code Mode",
     recovery: input.background.recovery,
     notificationID: input.background.notificationID,
     background: true,
@@ -271,7 +272,7 @@ export const make = Effect.fnUntraced(function* (
         yield* jobs.start({
           id,
           type: "codemode",
-          title: "Code Mode script",
+          title: "Сценарий Code Mode",
           recovery: { kind: "codemode", sessionID, jobID: id },
           run: finish(
             id,
@@ -325,11 +326,11 @@ export const make = Effect.fnUntraced(function* (
           repl,
         })
         const status = options?.background
-          ? `Script ${id} started in the background.`
-          : `Script ${id} is still running after ${waited(options?.timeout)} and moved to the background.`
+          ? `Сценарий ${id} запущен в фоне.`
+          : `Сценарий ${id} всё ещё выполняется после ${waited(options?.timeout)} и перенесён в фон.`
         const text = waitOffered(flags)
-          ? `${status} Do other work meanwhile, or call \`wait\` when you have nothing else to do; don't poll, sleep, or run it again.`
-          : `${status} You'll be notified when it finishes. Don't poll, sleep, or run it again.`
+          ? `${status} Тем временем делайте другую работу либо вызовите \`wait\`, когда больше нечего делать; не опрашивайте, не ждите по таймеру и не запускайте сценарий снова.`
+          : `${status} Вам сообщат о завершении. Не опрашивайте, не ждите по таймеру и не запускайте сценарий снова.`
         return {
           content: [{ type: "text" as const, text }],
           output: { output: text, toolCalls: [], files: [] },

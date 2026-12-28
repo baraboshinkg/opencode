@@ -150,7 +150,7 @@ describe("generate_image", () => {
 
         const result = yield* run(ImageGenerateTool.name, { prompt: "blue", images: ["in.png"], path: "out.png" })
         expect(result.status).toBe("completed")
-        expect(yield* notice(result)).toContain(`Saved image: ${output}`)
+        expect(yield* notice(result)).toContain(`Сохранено изображение: ${output}`)
         expect(requests).toEqual([
           {
             model: Model.Ref.make({ providerID: Provider.ID.make("test"), id: Model.ID.make("painter") }),
@@ -183,7 +183,7 @@ describe("generate_image", () => {
         // The provider returns a PNG, so the requested out.jpg is saved as out.png, which replaces no existing file.
         const result = yield* run(ImageGenerateTool.name, { prompt: "blue", images: ["in.png"], path: "out.jpg" })
         expect(result.status).toBe("completed")
-        expect(yield* notice(result)).toContain(`Saved image: ${output}`)
+        expect(yield* notice(result)).toContain(`Сохранено изображение: ${output}`)
         expect(requests[0]?.images).toEqual([{ data: PNG, mime: "image/png", name: "in.png" }])
         expect(Buffer.from((yield* other.environment.files.read(output)).bytes).toString("base64")).toBe(PNG)
         expect(other.checked).toMatchObject([{ action: "edit", resources: ["out.png"] }])
@@ -213,7 +213,7 @@ describe("generate_video", () => {
         expect(starts[0]?.start?.source).toMatchObject({ type: "bytes", mediaType: "image/png" })
         // The server polls the provider every five seconds; advance the clock instead of waiting for it.
         yield* advance(() => notices.some((item) => item.metadata?.jobID === result.metadata?.jobID))
-        expect(yield* notice(result)).toContain(`Saved video: ${output}`)
+        expect(yield* notice(result)).toContain(`Сохранено видео: ${output}`)
         expect(new Uint8Array((yield* other.environment.files.read(output)).bytes)).toEqual(Uint8Array.of(...MP4, 0))
         expect(yield* Effect.promise(() => fs.readFile(output, "utf8"))).toBe("session\n")
         expect(yield* Effect.promise(() => fs.readdir(tmp.path))).toEqual(["kite.mp4"])

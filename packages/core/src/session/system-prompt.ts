@@ -3,10 +3,10 @@ export * as SessionSystemPrompt from "./system-prompt.js"
 import PROMPT from "./runner/prompt/system.txt"
 
 export const PARALLEL_TOOLS_LINE =
-  "- Run independent tool calls in parallel. They run at the same time, so they can't depend on each other."
+  "- Независимые вызовы инструментов запускайте параллельно. Они выполняются одновременно, поэтому не должны зависеть друг от друга."
 
 export const CODEMODE_PARALLEL_LINE = [
-  "- In Code Mode, every call is a full model turn, so don't spend one on a single read, search, or shell command. Batch everything a decision needs into one script: run independent calls concurrently with `Promise.allSettled` (one failure won't cancel the rest), and run dependent steps sequentially in the same script. Start a new call only when the next step depends on inspecting the result first:",
+  "- В Code Mode каждый вызов — это полный ход модели, поэтому не тратьте его на одно чтение, поиск или команду оболочки. Соберите всё нужное для решения в один скрипт: запускайте независимые вызовы параллельно через `Promise.allSettled` (один сбой не отменит остальные), а зависимые шаги выполняйте последовательно в том же скрипте. Новый вызов начинайте только тогда, когда следующий шаг зависит от проверки результата:",
   "  ```js",
   "  const [first, second] = await Promise.allSettled([readOneThing(), searchAnother()])",
   "  ```",
@@ -20,23 +20,23 @@ export function render(prompt: string, tools: string[]) {
   const instructions: string[] = []
   if (tools.includes("shell")) {
     instructions.push(
-      "- Prefer dedicated tools over shell commands; fall back to the shell when a tool cannot do what you need.",
-      "- Do not chain shell commands with separators like `echo \"====\";` or `printf '---'`; the output becomes noisy in a way that makes the user's side of the conversation worse.",
+      "- Предпочитайте специальные инструменты командам оболочки; обращайтесь к оболочке, когда инструмент не может выполнить нужное.",
+      "- Не соединяйте команды оболочки разделителями вроде `echo \"====\";` или `printf '---'`; вывод становится шумным, что ухудшает сторону пользователя в разговоре.",
     )
   }
   if (tools.includes("write")) {
     instructions.push(
-      "- Use the write tool to create files or completely replace their content. Prefer using the edit tool for targeted changes.",
+      "- Используйте инструмент write для создания файлов или полной замены их содержимого. Для точечных изменений предпочитайте инструмент edit.",
     )
   }
   if (tools.includes("edit")) {
     instructions.push(
-      "- Use the edit tool for targeted changes to existing text files. It replaces the exact text in `oldString` with `newString`, and the values must differ. By default, `oldString` must occur exactly once. If it occurs multiple times, include more surrounding context to make it unique or set `replaceAll` to true to replace every occurrence.",
+      "- Используйте инструмент edit для точечных изменений существующих текстовых файлов. Он заменяет точный текст в `oldString` на `newString`, и значения должны отличаться. По умолчанию `oldString` должен встречаться ровно один раз. Если он встречается несколько раз, добавьте больше окружающего контекста для уникальности или установите `replaceAll` в true, чтобы заменить каждое вхождение.",
     )
   }
   if (tools.includes("question")) {
     instructions.push(
-      "- When a decision or clarification genuinely needs the user's input, including at the end of a turn (such as choosing a direction, picking between plan options, or confirming an action that needs approval), use the `question` tool instead of asking in plain text. Do not ask unnecessary questions that you can resolve from the codebase or context.",
+      "- Когда для решения или уточнения действительно нужен ввод пользователя, включая конец хода (например, выбор направления, вариантов плана или подтверждение действия, требующего одобрения), используйте инструмент `question` вместо вопроса обычным текстом. Не задавайте лишних вопросов, которые можно решить по кодовой базе или контексту.",
     )
   }
   return prompt.replace("${OPENCODE_TOOL_GUIDANCE}", instructions.join("\n"))

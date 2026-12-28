@@ -147,7 +147,9 @@ describe("WaitTool", () => {
         { background: true },
       )
       const text = String(job.content?.[0]?.type === "text" ? job.content[0].text : "")
-      expect(text).toContain("You'll be notified when it finishes. Don't poll, sleep, or run it again.")
+      expect(text).toContain(
+        "Вам сообщат о завершении. Не опрашивайте, не ждите по таймеру и не запускайте сценарий снова.",
+      )
       expect(text).not.toContain("`wait`")
       yield* jobs.cancel(String(job.metadata?.jobID), { quiet: true })
     }),

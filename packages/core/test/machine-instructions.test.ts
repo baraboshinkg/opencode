@@ -100,8 +100,8 @@ describe("MachineInstructions", () => {
       expect(bareInitialized.values).toEqual({ "core/machines/v2": [usable("box"), usable("pro")] })
       expect(bareInitialized.text).toBe(
         [
-          "Other machines are available: box, pro.",
-          "Name one in a path, as in box:/work/file, for the read, write, edit and patch tools, and as the shell tool's workdir to run a command there. Only these listed machines can be named in paths; use the shell tool (such as ssh) for any other host. A machine path is absolute or starts with ~/ for that machine's home. grep and glob cannot search another machine; run a search command there with the shell tool instead. A machine may be offline; the tool says so when it is.",
+          "Другие машины доступны: box, pro.",
+          "Укажите её в пути, например box:/work/file, для инструментов read, write, edit и patch, а также как workdir инструмента shell, чтобы выполнить команду там. Только перечисленные машины можно указывать в путях; для любого другого хоста используйте инструмент shell (например, ssh). Путь машины абсолютный или начинается с ~/ для домашнего каталога той машины. grep и glob не могут искать на другой машине; вместо этого запустите поиск командой через инструмент shell. Машина может быть офлайн; инструмент сообщит об этом.",
         ].join("\n"),
       )
     }),
@@ -121,8 +121,8 @@ describe("MachineInstructions", () => {
       expect(initialized.values).toEqual({ "core/machines/v2": [usable("box"), usable("pro")] })
       expect(initialized.text).toBe(
         [
-          "Other machines are available: box, pro.",
-          "Name one in a path, as in box:/work/file, for the read, write, edit and patch tools, and as the shell tool's workdir to run a command there. Only these listed machines can be named in paths; use the shell tool (such as ssh) for any other host. A machine path is absolute or starts with ~/ for that machine's home. grep and glob cannot search another machine; run a search command there with the shell tool instead. A machine may be offline; the tool says so when it is.",
+          "Другие машины доступны: box, pro.",
+          "Укажите её в пути, например box:/work/file, для инструментов read, write, edit и patch, а также как workdir инструмента shell, чтобы выполнить команду там. Только перечисленные машины можно указывать в путях; для любого другого хоста используйте инструмент shell (например, ssh). Путь машины абсолютный или начинается с ~/ для домашнего каталога той машины. grep и glob не могут искать на другой машине; вместо этого запустите поиск командой через инструмент shell. Машина может быть офлайн; инструмент сообщит об этом.",
         ].join("\n"),
       )
     }).pipe(Effect.provide(layer("machines", () => [machine("pro"), machine("box")]))),
@@ -135,11 +135,11 @@ describe("MachineInstructions", () => {
 
       machines = [machine("gpu"), machine("pro")]
       const added = yield* readUpdate(yield* load, initialized)
-      expect(added.text).toBe("New machines are available in addition to those previously listed:\npro")
+      expect(added.text).toBe("Доступны новые машины в дополнение к ранее перечисленным:\npro")
 
       machines = [machine("pro")]
       const removed = yield* readUpdate(yield* load, added)
-      expect(removed.text).toBe("The following machines are no longer available and must not be used: gpu.")
+      expect(removed.text).toBe("Следующие машины больше недоступны, их нельзя использовать: gpu.")
       expect(removed.values).toEqual({ "core/machines/v2": [usable("pro")] })
 
       machines = []
@@ -147,7 +147,7 @@ describe("MachineInstructions", () => {
       expect((yield* Instructions.read(instructions))[0]?.value).toBe(Instructions.removed)
       expect(yield* readUpdate(instructions, removed)).toEqual({
         values: {},
-        text: "Other machines are no longer available. Do not use any previously listed machine.",
+        text: "Другие машины больше недоступны. Не используйте ранее перечисленные машины.",
         changed: true,
       })
     }).pipe(Effect.provide(layer("machines", () => machines)))
@@ -160,7 +160,7 @@ describe("MachineInstructions", () => {
       const id = yield* machines.add("gpu")
       const waiting = yield* load.pipe(Effect.flatMap(readInitial))
       expect(waiting.text).toBe(
-        "These machines can't be used until someone acts on that machine or this server: gpu, pro.",
+        "Эти машины нельзя использовать, пока кто-то не выполнит действие на той машине или на этом сервере: gpu, pro.",
       )
       const invite = yield* machines.invite(id, { reach: [{ type: "url", url: "https://home.example" }] })
       yield* machines.join({ secret: Option.getOrThrow(Join.decode(invite)).secret, key: randomBytes(32) })
@@ -168,10 +168,10 @@ describe("MachineInstructions", () => {
       const initialized = yield* readUpdate(yield* load, waiting)
       expect(initialized.text).toBe(
         [
-          "The available machines have changed. This list supersedes the previous available machines list.",
-          "Other machines are available: gpu.",
-          "Name one in a path, as in gpu:/work/file, for the read, write, edit and patch tools, and as the shell tool's workdir to run a command there. Only these listed machines can be named in paths; use the shell tool (such as ssh) for any other host. A machine path is absolute or starts with ~/ for that machine's home. grep and glob cannot search another machine; run a search command there with the shell tool instead. A machine may be offline; the tool says so when it is.",
-          "These machines can't be used until someone acts on that machine or this server: pro.",
+          "Доступные машины изменились. Этот список заменяет предыдущий список доступных машин.",
+          "Другие машины доступны: gpu.",
+          "Укажите её в пути, например gpu:/work/file, для инструментов read, write, edit и patch, а также как workdir инструмента shell, чтобы выполнить команду там. Только перечисленные машины можно указывать в путях; для любого другого хоста используйте инструмент shell (например, ssh). Путь машины абсолютный или начинается с ~/ для домашнего каталога той машины. grep и glob не могут искать на другой машине; вместо этого запустите поиск командой через инструмент shell. Машина может быть офлайн; инструмент сообщит об этом.",
+          "Эти машины нельзя использовать, пока кто-то не выполнит действие на той машине или на этом сервере: pro.",
         ].join("\n"),
       )
       const unchanged = { values: initialized.values, text: "", changed: false }

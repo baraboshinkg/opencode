@@ -53,42 +53,42 @@ const EXTENSIONS: Record<string, string> = {
 
 const FORMAT_LIST = (() => {
   const unique = [...new Set(Object.values(EXTENSIONS))]
-  return unique.length <= 1 ? (unique[0] ?? "") : `${unique.slice(0, -1).join(", ")} or ${unique[unique.length - 1]}`
+  return unique.length <= 1 ? (unique[0] ?? "") : `${unique.slice(0, -1).join(", ")} или ${unique[unique.length - 1]}`
 })()
 
 export const description = [
-  "Generates a new image, or edits existing ones.",
-  "Only call this when the user asks you to create or edit an image. If you think an image would help but the user didn't ask for one, ask them first instead of generating it.",
-  "Images you pass are used as the source to edit, or as references for style and subject.",
-  "Each call makes one image. For several images, call it once per image.",
-  "It runs in the background: the call starts a job and returns right away, and you are notified automatically when the image is saved, with its path. Never poll, sleep, or check for the file while you wait.",
-  "Don't repeat a request unless the user asks.",
+  "Создаёт новое изображение или редактирует существующие.",
+  "Вызывайте только когда пользователь просит создать или отредактировать изображение. Если вы считаете изображение полезным, но пользователь его не просил, сначала спросите пользователя, а не создавайте его.",
+  "Переданные изображения используются как источник для редактирования либо как референсы стиля и предмета.",
+  "Один вызов создаёт одно изображение. Для нескольких изображений вызывайте инструмент по разу на изображение.",
+  "Он работает в фоне: вызов запускает задачу и сразу возвращает управление, а вам автоматически сообщат, когда изображение сохранено, вместе с его путём. Никогда не опрашивайте, не ждите по таймеру и не проверяйте файл во время ожидания.",
+  "Не повторяйте запрос, если пользователь не просит.",
 ].join("\n")
 
 export const Input = Schema.Struct({
   prompt: Schema.String.check(Schema.isMinLength(1)).annotate({
     description:
-      "What to create, or for edits, what to change. Be specific about subject, style, composition and any text that should appear in the image.",
+      "Что создать или, для редактирования, что изменить. Будьте конкретны в предмете, стиле, композиции и тексте, который должен появиться на изображении.",
   }),
   images: Schema.optionalKey(
     Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(Schema.isMinLength(1), Schema.isMaxLength(16)),
   ).annotate({
     description:
-      "Images to edit, or to use as references for style and subject when creating a new image, in order (up to 16). Local file paths (relative to the session directory or absolute) or http(s) URLs.",
+      "Изображения для редактирования или референсы стиля и предмета при создании нового изображения, по порядку (до 16). Локальные пути к файлам (относительно каталога сессии или абсолютные) либо http(s) URL.",
   }),
   aspect: Schema.optionalKey(Schema.String).annotate({
-    description: 'Aspect ratio as "width:height", such as "16:9" or "1:1".',
+    description: 'Соотношение сторон в виде "ширина:высота", например "16:9" или "1:1".',
   }),
   resolution: Schema.optionalKey(Schema.String).annotate({
-    description: 'Output size tier, such as "1K", "2K", or "4K".',
+    description: 'Уровень размера вывода, например "1K", "2K" или "4K".',
   }),
   model: Schema.optionalKey(Schema.String).annotate({
     description:
-      'NEVER set this unless the user explicitly asks for a particular image model or variant. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant. Do not guess the ID: look it up with the models tool using type: "image", filtering to your own provider first.',
+      'НИКОГДА не задавайте это, если пользователь явно не просит конкретную модель изображений или вариант. Значение записывается как "providerID/modelID" или "providerID/modelID#variant", чтобы включить вариант. Не угадывайте ID: найдите модель инструментом models с type: "image", отфильтровав сначала по своему провайдеру.',
   }),
   path: Schema.optionalKey(Schema.String).annotate({
     description:
-      "Where to save the image, relative to the session directory or absolute. The extension is replaced with the image's real format, and existing files are overwritten. Further images from the same request go next to it with -1, -2, … before the extension. Defaults to a new file in the session's temp folder.",
+      "Куда сохранить изображение: относительно каталога сессии или абсолютный путь. Расширение заменяется реальным форматом изображения, существующие файлы перезаписываются. Следующие изображения того же запроса сохраняются рядом с суффиксами -1, -2, … перед расширением. По умолчанию создаётся новый файл во временном каталоге сессии.",
   }),
 })
 
@@ -251,8 +251,8 @@ export const Plugin = {
               info.status === "completed"
                 ? (info.output ?? "")
                 : info.status === "error"
-                  ? (info.error ?? `Image request failed for ${input.file}.`)
-                  : `Image request for ${input.file} was cancelled.`,
+                  ? (info.error ?? `Запрос изображения для ${input.file} завершился ошибкой.`)
+                  : `Запрос изображения для ${input.file} отменён.`,
           }),
           metadata: { source: name, jobID: input.id, state: info.status, path: input.file },
         })
@@ -424,20 +424,20 @@ export const Plugin = {
                 }
                 return [
                   failed
-                    ? `Saved ${written.length} of ${outputs.length} images: ${written.join(", ")} (${ref}); stopped at ${failed.file}: ${failed.reason}.`
+                    ? `Сохранено ${written.length} из ${outputs.length} изображений: ${written.join(", ")} (${ref}); остановлено на ${failed.file}: ${failed.reason}.`
                     : written.length === 1
-                      ? `Image request finished. Saved image: ${written[0]} (${ref}).`
-                      : `Image request finished. Saved ${written.length} images: ${written.join(", ")} (${ref}).`,
-                  ...(result.warnings ?? []).map((warning) => `Note: ${warning}.`),
+                      ? `Запрос изображения завершён. Сохранено изображение: ${written[0]} (${ref}).`
+                      : `Запрос изображения завершён. Сохранено ${written.length} изображений: ${written.join(", ")} (${ref}).`,
+                  ...(result.warnings ?? []).map((warning) => `Примечание: ${warning}.`),
                   failed
-                    ? `Use the read tool on the saved ${written.length === 1 ? "path to view the image" : "paths to view the images"}.`
+                    ? `Используйте инструмент read для сохранённого ${written.length === 1 ? "пути, чтобы просмотреть изображение" : "путей, чтобы просмотреть изображения"}.`
                     : written.length === 1
-                      ? "Use the read tool on this path to view the image."
-                      : "Use the read tool on these paths to view the images.",
+                      ? "Используйте инструмент read по этому пути, чтобы просмотреть изображение."
+                      : "Используйте инструмент read по этим путям, чтобы просмотреть изображения.",
                 ].join("\n")
               }).pipe(
                 // The job keeps this text, so a restart can still deliver the outcome.
-                Effect.mapError((error) => new Error(`Image request failed for ${stem}: ${error.message}`)),
+                Effect.mapError((error) => new Error(`Запрос изображения для ${stem} завершился ошибкой: ${error.message}`)),
               )
               const id = `image_${Identifier.create(false)}`
               const notificationID = SessionMessage.ID.create()
@@ -454,9 +454,9 @@ export const Plugin = {
               yield* notifyWhenDone({ sessionID: context.sessionID, id, notificationID, file: stem })
               return {
                 output: [
-                  `Image job ${id} started in the background with ${ref}. It will be saved as ${stem} with the extension of its real format (${FORMAT_LIST}); the notice gives the exact path.${resolved.note ?? ""}`,
-                  "You will be notified automatically when it finishes or fails.",
-                  "DO NOT sleep, poll, check whether the file exists, or request the same image again while it runs.",
+                  `Задача изображения ${id} запущена в фоне с ${ref}. Оно будет сохранено как ${stem} с расширением реального формата (${FORMAT_LIST}); уведомление укажет точный путь.${resolved.note ?? ""}`,
+                  "Вам автоматически сообщат, когда задача завершится или завершится ошибкой.",
+                  "НЕ спите, не опрашивайте, не проверяйте существование файла и не запрашивайте то же изображение повторно, пока задача выполняется.",
                   startedHint(waitOffered(flags)),
                 ].join("\n"),
                 metadata: { path: stem, model: ref, jobID: id },

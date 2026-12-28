@@ -268,7 +268,7 @@ describe("SessionContext.select model tool policy", () => {
         expect(gptListings.find((entry) => entry.path === "patch")?.line).toContain("*** Begin Patch")
         expect(gptListings.find((entry) => entry.path === "read")?.line).toContain("Code Mode read")
         expect((yield* readInitial(gpt.instructions)).text).toContain(
-          'Use tools from this server through `execute` under `tools["alpha"]`.',
+          'Используйте инструменты этого сервера через `execute` в `tools["alpha"]`.',
         )
 
         const gptDirect = yield* select("openai", "gpt-5", [{ action: "execute", resource: "*", effect: "deny" }])

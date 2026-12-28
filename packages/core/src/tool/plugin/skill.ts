@@ -10,7 +10,7 @@ import { Permission } from "../../permission.js"
 export const name = "skill"
 
 export const Input = Schema.Struct({
-  id: Skill.ID.annotate({ description: "The ID of an available skill or a skill explicitly referenced by the user" }),
+  id: Skill.ID.annotate({ description: "ID доступного навыка или навыка, явно указанного пользователем" }),
 })
 
 export const Output = Schema.Struct({
@@ -18,9 +18,9 @@ export const Output = Schema.Struct({
   content: Schema.String,
 })
 export const description = [
-  "Load a specialized skill's instructions and resources into the current conversation when the task at hand matches its description.",
+  "Загружает инструкции и ресурсы специализированного навыка в текущий разговор, когда задача соответствует его описанию.",
   "",
-  "The skill ID must match an available skill or a skill explicitly referenced by the user.",
+  "ID навыка должен совпадать с доступным навыком или навыком, явно указанным пользователем.",
 ].join("\n")
 
 export const toModelOutput = Skill.toModelOutput

@@ -26,11 +26,11 @@ const CreateInput = Schema.Struct({
   title: Schema.optionalKey(NonEmpty),
   directory: Schema.optionalKey(NonEmpty).annotate({
     description:
-      "Existing directory for the new session, relative to this session's directory or absolute. Supports ~.",
+      "Существующий каталог для новой сессии, относительно каталога этой сессии или абсолютный путь. Поддерживает ~.",
   }),
   agent: Schema.optionalKey(NonEmpty),
   model: Schema.optionalKey(NonEmpty).annotate({
-    description: 'Model reference: "providerID/modelID" or "providerID/modelID#variant". Defaults to this session\'s.',
+    description: 'Ссылка на модель: "providerID/modelID" или "providerID/modelID#variant". По умолчанию модель этой сессии.',
   }),
   prompt: Schema.optionalKey(NonEmpty),
 })
@@ -38,7 +38,7 @@ const CreateInput = Schema.Struct({
 const PromptInput = Schema.Struct({
   sessionID: Session.ID,
   text: NonEmpty,
-  queue: Schema.optionalKey(Schema.Boolean).annotate({ description: "Wait until the session's current work is done." }),
+  queue: Schema.optionalKey(Schema.Boolean).annotate({ description: "Ждать завершения текущей работы сессии." }),
 })
 
 export const Plugin = {
@@ -90,7 +90,7 @@ export const Plugin = {
         editor.add({
           name: "create",
           description:
-            "Create independent sessions in existing directories only when explicitly requested by the user. Use the built-in subagent tool for ordinary delegation; subagents return results through their normal final response, not session prompting tools.",
+            "Создаёт независимые сессии в существующих каталогах только по явному запросу пользователя. Для обычного делегирования используйте встроенный инструмент subagent; субагенты возвращают результат своим обычным итоговым ответом, а не инструментами передачи сообщений сессии.",
           input: CreateInput,
           output: Schema.Struct({ sessionID: Session.ID, directory: AbsolutePath }),
           options: { namespace: "opencode.session", codemode: { pinned: true } },
@@ -130,7 +130,7 @@ export const Plugin = {
         editor.add({
           name: "prompt",
           description:
-            "Send a user-requested instruction to another independent session, immediately or queued. Use only when the user asks for cross-session communication or it is necessary within an explicitly requested cross-session workflow.",
+            "Отправляет запрошенную пользователем инструкцию в другую независимую сессию сразу или в очередь. Используйте только когда пользователь просит межсессионное общение либо это необходимо в явно запрошенном межсессионном рабочем процессе.",
           input: PromptInput,
           output: Schema.Struct({ delivered: Schema.Boolean }),
           options: { namespace: "opencode.session", codemode: true },

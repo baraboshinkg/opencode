@@ -129,12 +129,12 @@ test("reads every file a generated-image notice saved, also when it stopped earl
   const saved = (text: string) => SessionAsset.extract(notice(text), "/proj").map((draft) => draft.candidates)
   expect(
     saved(
-      "Image request finished. Saved 2 images: /o/a.png, /o/b (1).png (test/image).\nUse the read tool on these paths to view the images.",
+      "Запрос изображения завершён. Сохранено 2 изображений: /o/a.png, /o/b (1).png (test/image).\nИспользуйте инструмент read по этим путям, чтобы просмотреть изображения.",
     ),
   ).toEqual([["/o/a.png"], ["/o/b (1).png"]])
   expect(
     saved(
-      "Saved 1 of 2 images: /o/a.png (test/image); stopped at /o/b.png: disk full (28).\nUse the read tool on the saved path to view the image.",
+      "Сохранено 1 из 2 изображений: /o/a.png (test/image); остановлено на /o/b.png: disk full (28).\nИспользуйте инструмент read для сохранённого пути, чтобы просмотреть изображение.",
     ),
   ).toEqual([["/o/a.png"]])
   expect(saved("Image request finished. Saved image: /o/c (copy).png (test/image).")).toEqual([["/o/c (copy).png"]])
@@ -142,7 +142,7 @@ test("reads every file a generated-image notice saved, also when it stopped earl
 
 test("takes a generated file with a document's name for the media the notice says it saved", () => {
   expect(
-    SessionAsset.extract(notice("Image request finished. Saved image: /o/a.pdf (test/image)."), "/proj").map(
+    SessionAsset.extract(notice("Запрос изображения завершён. Сохранено изображение: /o/a.pdf (test/image)."), "/proj").map(
       (draft) => [draft.type, draft.mime],
     ),
   ).toEqual([["image", "image/png"]])

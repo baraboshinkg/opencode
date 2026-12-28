@@ -237,22 +237,22 @@ export const node = makeLocationNode({ service: Service, layer, deps: [] })
 export const unavailable = Service.of({ register: () => Effect.void, current: Effect.succeed(undefined) })
 
 // prettier-ignore
-const guide = `## agent(), agent.start() and llm() in Code Mode
+const guide = `## agent(), agent.start() и llm() в Code Mode
 
-Scripts you run with \`execute\` also have these globals:
-- \`await agent(prompt, { schema?, agent?, model?, label?, retries? })\` starts a subagent (default \`"general"\`, use \`"explore"\` for read-only work) in its own child session, waits for it, returns its final text or a value checked against \`schema\` (a JSON Schema object), and stops anything it left running.
-- \`await agent.start({ agent?, model?, label? })\` starts a reusable worker handle (\`id\`, \`await ask(message, { schema?, retries? })\`, \`await jobs()\`, \`await stop()\`, \`await close()\`). Handles close automatically when \`execute\` returns — put multi-turn \`w.ask()\` calls in the same \`execute\` script; closed workers stay readable in history, not promptable.
-- \`await llm(prompt, { schema?, system?, model?, label?, retries? })\` makes one fast model call with no tools and no history (defaults to the model's low variant). Use it whenever the script already has the text to classify, extract, summarize or verify.
+Сценарии, которые вы запускаете через \`execute\`, также получают эти глобальные функции:
+- \`await agent(prompt, { schema?, agent?, model?, label?, retries? })\` запускает субагента (по умолчанию \`"general"\`, для работы только на чтение используйте \`"explore"\`) в его собственной дочерней сессии, ждёт его, возвращает итоговый текст или значение, проверенное по \`schema\` (объект JSON Schema), и останавливает всё, что он оставил работающим.
+- \`await agent.start({ agent?, model?, label? })\` запускает переиспользуемую ручку воркера (\`id\`, \`await ask(message, { schema?, retries? })\`, \`await jobs()\`, \`await stop()\`, \`await close()\`). Ручки закрываются автоматически, когда \`execute\` возвращает управление — поместите многоходовые вызовы \`w.ask()\` в тот же сценарий \`execute\`; закрытые воркеры остаются читаемыми в истории, но к ним нельзя обращаться как к промпту.
+- \`await llm(prompt, { schema?, system?, model?, label?, retries? })\` делает один быстрый вызов модели без инструментов и истории (по умолчанию используется low-вариант модели). Используйте его, когда в сценарии уже есть текст для классификации, извлечения, суммирования или проверки.
 
-For speed, put scouting, per-item pipelining (\`Promise.all(items.map(async (item) => { const a = await ...; const b = a.flagged ? await ... : null; return ... }))\`), and writing final files in ONE \`execute\` call instead of bouncing intermediate results back to the main session between turns. Read small shared files once in the script and include them in prompts instead of having every worker re-read them. \`model\` is \`"providerID/modelID"\` or \`"providerID/modelID#variant"\` (for example a \`#low\` variant for mechanical stages); omit it to inherit. Look ids and variants up with \`tools.opencode.models\`. After any usage/rate limit, no more calls start.
+Для скорости объединяйте разведку, конвейерную обработку по элементам (\`Promise.all(items.map(async (item) => { const a = await ...; const b = a.flagged ? await ... : null; return ... }))\`) и запись итоговых файлов в ОДИН вызов \`execute\`, а не возвращайте промежуточные результаты в основную сессию между ходами. Прочитайте небольшие общие файлы один раз в сценарии и включите их в промпты, вместо того чтобы каждый воркер перечитывал их. \`model\` — это \`"providerID/modelID"\` или \`"providerID/modelID#variant"\` (например вариант \`#low\` для механических этапов); опустите его, чтобы наследовать. Ищите ID и варианты через \`tools.opencode.models\`. После любого лимита использования или частоты новые вызовы не запускаются.
 
-Each \`agent()\` or \`agent.start()\` worker is a full subagent run. Start agents only when the user asks for parallel agents, multi-agent work or a workflow; otherwise describe what a script would do and ask. Load the \`codemode-agents\` skill only if you need advanced multi-stage patterns.`
+Каждый \`agent()\` или \`agent.start()\` воркер — это полный запуск субагента. Запускайте агентов только когда пользователь просит параллельных агентов, многопользовательскую/многоагентную работу или рабочий процесс; иначе опишите, что сделает сценарий, и спросите. Загружайте навык \`codemode-agents\`, только если нужны сложные многоэтапные шаблоны.`
 
 // prettier-ignore
-const llmOnlyGuide = `## llm() in Code Mode
+const llmOnlyGuide = `## llm() в Code Mode
 
-Scripts you run with \`execute\` also have this global:
-- \`await llm(prompt, { schema?, system?, model?, label?, retries? })\` makes one fast model call with no tools and no history (defaults to the model's low variant; pass \`model: "providerID/modelID#variant"\` to pick another, see \`tools.opencode.models\`). Use it whenever the script already has the text to classify, extract, summarize or verify. After any usage/rate limit, no more calls start.`
+Сценарии, которые вы запускаете через \`execute\`, также получают эту глобальную функцию:
+- \`await llm(prompt, { schema?, system?, model?, label?, retries? })\` делает один быстрый вызов модели без инструментов и истории (по умолчанию используется low-вариант модели; передайте \`model: "providerID/modelID#variant"\`, чтобы выбрать другой, см. \`tools.opencode.models\`). Используйте его, когда в сценарии уже есть текст для классификации, извлечения, суммирования или проверки. После любого лимита использования или частоты новые вызовы не запускаются.`
 
 const instructionsKey = Instructions.Key.make("core/codemode-agents")
 const instructionsCodec = Schema.toCodecJson(Schema.String)
@@ -267,9 +267,9 @@ export const instructions = (enabled: boolean, canSpawnAgents = true): Instructi
       initial: (text) => text,
       changed: (previous, current) =>
         current === llmOnlyGuide && previous.startsWith("## agent()")
-          ? `agent() and agent.start() are no longer available in Code Mode scripts; llm() still is.\n\n${current}`
+          ? `agent() и agent.start() больше недоступны в сценариях Code Mode; llm() по-прежнему доступен.\n\n${current}`
           : current,
-      removed: () => "agent(), agent.start() and llm() are no longer available in Code Mode scripts.",
+      removed: () => "agent(), agent.start() и llm() больше недоступны в сценариях Code Mode.",
     },
   })
 

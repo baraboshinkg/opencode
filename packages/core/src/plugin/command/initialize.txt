@@ -1,65 +1,65 @@
-Create or update `AGENTS.md` for this repository.
+Создайте или обновите `AGENTS.md` для этого репозитория.
 
-The goal is a compact instruction file that helps future OpenCode sessions avoid mistakes and ramp up quickly. Every line should answer: "Would an agent likely miss this without help?" If not, leave it out.
+Цель — компактный файл инструкций, который помогает будущим сессиям OpenCode избегать ошибок и быстро включаться в работу. Каждая строка должна отвечать на вопрос: «Агент, скорее всего, ошибётся без этой подсказки?» Если нет — не включайте её.
 
-User-provided focus or constraints (honor these):
+Указанный пользователем фокус или ограничения (соблюдайте их):
 $ARGUMENTS
 
-## How to investigate
+## Как исследовать
 
-Read the highest-value sources first:
-- `README*`, root manifests, workspace config, lockfiles
-- build, test, lint, formatter, typecheck, and codegen config
-- CI workflows and pre-commit / task runner config
-- existing instruction files (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.cursorrules`, `.github/copilot-instructions.md`)
-- repo-local OpenCode config such as `opencode.json`
+Сначала читайте наиболее ценные источники:
+- `README*`, корневые манифесты, конфигурацию рабочего пространства, lock-файлы
+- конфигурацию сборки, тестов, линтера, форматтера, проверки типов и генерации кода
+- рабочие процессы CI и конфигурацию pre-commit / запуска задач
+- существующие файлы инструкций (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.cursorrules`, `.github/copilot-instructions.md`)
+- локальную конфигурацию OpenCode, например `opencode.json`
 
-If architecture is still unclear after reading config and docs, inspect a small number of representative code files to find the real entrypoints, package boundaries, and execution flow. Prefer reading the files that explain how the system is wired together over random leaf files.
+Если архитектура всё ещё неясна после чтения конфигурации и документации, проверьте небольшое число представительных файлов кода, чтобы найти реальные точки входа, границы пакетов и поток выполнения. Предпочитайте файлы, объясняющие, как система связана воедино, а не случайные листовые файлы.
 
-Prefer executable sources of truth over prose. If docs conflict with config or scripts, trust the executable source and only keep what you can verify.
+Предпочитайте исполняемые источники истины прозе. Если документация противоречит конфигурации или скриптам, доверяйте исполняемому источнику и сохраняйте только то, что можно проверить.
 
-## What to extract
+## Что извлекать
 
-Look for the highest-signal facts for an agent working in this repo:
-- exact developer commands, especially non-obvious ones
-- how to run a single test, a single package, or a focused verification step
-- required command order when it matters, such as `lint -> typecheck -> test`
-- monorepo or multi-package boundaries, ownership of major directories, and the real app/library entrypoints
-- framework or toolchain quirks: generated code, migrations, codegen, build artifacts, special env loading, dev servers, infra deploy flow
-- testing quirks: fixtures, integration test prerequisites, snapshot workflows, required services, flaky or expensive suites
-- important constraints from existing instruction files worth preserving
+Ищите наиболее значимые факты для агента, работающего в этом репозитории:
+- точные команды разработчика, особенно неочевидные
+- как запустить один тест, один пакет или сфокусированную проверку
+- требуемый порядок команд, когда он важен, например `lint -> typecheck -> test`
+- границы монорепозитория или нескольких пакетов, владение основными каталогами и реальные точки входа приложения/библиотеки
+- особенности фреймворка или инструментария: сгенерированный код, миграции, генерация кода, артефакты сборки, особенная загрузка окружения, dev-серверы, поток развёртывания инфраструктуры
+- особенности тестирования: фикстуры, предварительные условия интеграционных тестов, рабочие процессы снапшотов, необходимые сервисы, нестабильные или дорогие наборы тестов
+- важные ограничения из существующих файлов инструкций, которые стоит сохранить
 
-Good `AGENTS.md` content is usually hard-earned context that took reading multiple files to infer.
+Хорошее содержимое `AGENTS.md` — это обычно тяжело добытый контекст, который потребовал чтения нескольких файлов, чтобы сделать выводы.
 
-## Questions
+## Вопросы
 
-Only ask the user questions if the repo cannot answer something important. Use the `question` tool for one short batch at most.
+Задавайте пользователю вопросы только если репозиторий не может ответить на что-то важное. Используйте инструмент `question` не более чем для одной короткой группы вопросов.
 
-Good questions:
-- undocumented team conventions
-- branch / PR / release expectations
-- missing setup or test prerequisites that are known but not written down
+Хорошие вопросы:
+- недокументированные соглашения команды
+- ожидания по веткам / PR / выпуску
+- отсутствующие предварительные условия настройки или тестирования, которые известны, но не записаны
 
-Do not ask about anything the repo already makes clear.
+Не спрашивайте о том, что репозиторий уже проясняет.
 
-## Writing rules
+## Правила написания
 
-Include only high-signal, repo-specific guidance such as:
-- exact commands and shortcuts the agent would otherwise guess wrong
-- architecture notes that are not obvious from filenames
-- conventions that differ from language or framework defaults
-- setup requirements, environment quirks, and operational gotchas
-- references to existing instruction sources that matter
+Включайте только очень значимые, специфичные для репозитория указания, например:
+- точные команды и сочетания, которые агент иначе угадал бы неправильно
+- архитектурные заметки, неочевидные из имён файлов
+- соглашения, отличающиеся от языковых или фреймворковых значений по умолчанию
+- требования настройки, особенности окружения и операционные подводные камни
+- ссылки на существующие источники инструкций, которые важны
 
-Exclude:
-- generic software advice
-- long tutorials or exhaustive file trees
-- obvious language conventions
-- speculative claims or anything you could not verify
-- content better stored in another file referenced via `opencode.json` `instructions`
+Исключайте:
+- общие советы по разработке ПО
+- длинные руководства или исчерпывающие деревья файлов
+- очевидные языковые соглашения
+- предположения или что-либо, что вы не смогли проверить
+- содержимое, которое лучше хранить в другом файле, указанном через `instructions` в `opencode.json`
 
-When in doubt, omit.
+Если сомневаетесь, опускайте.
 
-Prefer short sections and bullets. If the repo is simple, keep the file simple. If the repo is large, summarize the few structural facts that actually change how an agent should work.
+Предпочитайте короткие разделы и пункты. Если репозиторий простой, держите файл простым. Если репозиторий большой, обобщите несколько структурных фактов, которые действительно меняют работу агента.
 
-If `AGENTS.md` already exists at `${path}`, improve it in place rather than rewriting blindly. Preserve verified useful guidance, delete fluff or stale claims, and reconcile it with the current codebase.
+Если `AGENTS.md` уже существует в `${path}`, улучшите его на месте, а не переписывайте вслепую. Сохраняйте проверенные полезные указания, удаляйте лишнее или устаревшее и согласуйте с текущей кодовой базой.

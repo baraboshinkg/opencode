@@ -386,7 +386,7 @@ it.effect(
       expect(instructionUpdates).toHaveLength(1)
       expect(instructionUpdates?.[0]).toContain("Changed context")
       expect(instructionUpdates?.[0]).toContain(
-        "Other tools (look up the signature with `search(...)` before calling):\n- tools.captured.lookup // Captured Code Mode catalog",
+        "Другие инструменты (посмотрите сигнатуру через `search(...)` перед вызовом):\n- tools.captured.lookup // Captured Code Mode catalog",
       )
       expect(userTexts(requests[0])).toEqual([
         "Existing durable context",

@@ -1,7 +1,7 @@
-Manage this project's automations.
+Управляйте автоматизациями этого проекта.
 
-Request: $ARGUMENTS
+Запрос: $ARGUMENTS
 
-Use the `automation` tools: `tools.automation.create` to add one, and `list`, `update`, `pause`, `resume` or `delete` to manage them (find ids with `list`). Their descriptions explain triggers and actions. If the request is empty, list the automations with their name, trigger, status and next run.
+Используйте инструменты `automation`: `tools.automation.create` для добавления и `list`, `update`, `pause`, `resume` или `delete` для управления (ID найдите через `list`). Их описания объясняют триггеры и действия. Если запрос пуст, перечислите автоматизации с их именем, триггером, статусом и следующим запуском.
 
-Reply in one line: what changed and when it runs.
+Ответьте одной строкой: что изменилось и когда это запустится.

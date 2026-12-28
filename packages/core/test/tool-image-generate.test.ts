@@ -267,15 +267,15 @@ describe("generate_image", () => {
       expect(result.metadata).toEqual({ jobID: id, path: stem, model: "test/painter" })
       expect(result.output).toBe(
         [
-          `Image job ${id} started in the background with test/painter. It will be saved as ${stem} with the extension of its real format (.png, .jpg, .webp, .gif, .svg, .avif, .heic, .heif, .bmp or .tiff); the notice gives the exact path.`,
-          "You will be notified automatically when it finishes or fails.",
-          "DO NOT sleep, poll, check whether the file exists, or request the same image again while it runs.",
-          "Work on other tasks, or briefly tell the user what you started and end your response.",
+          `Задача изображения ${id} запущена в фоне с test/painter. Оно будет сохранено как ${stem} с расширением реального формата (.png, .jpg, .webp, .gif, .svg, .avif, .heic, .heif, .bmp или .tiff); уведомление укажет точный путь.`,
+          "Вам автоматически сообщат, когда задача завершится или завершится ошибкой.",
+          "НЕ спите, не опрашивайте, не проверяйте существование файла и не запрашивайте то же изображение повторно, пока задача выполняется.",
+          "Занимайтесь другими задачами или кратко сообщите пользователю, что вы запустили, и завершите ответ.",
         ].join("\n"),
       )
       // The notice carries the job ID from the start result, like shell notices.
       expect(yield* notice(result)).toBe(
-        `<background-result kind="image" id="${id}" state="completed">\nImage request finished. Saved image: ${file} (test/painter).\nUse the read tool on this path to view the image.\n</background-result>`,
+        `<background-result kind="image" id="${id}" state="completed">\nЗапрос изображения завершён. Сохранено изображение: ${file} (test/painter).\nИспользуйте инструмент read по этому пути, чтобы просмотреть изображение.\n</background-result>`,
       )
       expect((yield* Effect.promise(() => fs.readFile(file))).toString("base64")).toBe(PNG)
       expect(fixture.requests).toEqual([
@@ -315,7 +315,7 @@ describe("generate_image", () => {
       expect(path.dirname(stem)).toBe(path.join(global.tmp, "images", session.id))
       const saved = `${stem}.jpg`
       expect(yield* notice(result)).toContain(
-        `Image request finished. Saved image: ${saved} (test/painter).\nUse the read tool on this path to view the image.`,
+        `Запрос изображения завершён. Сохранено изображение: ${saved} (test/painter).\nИспользуйте инструмент read по этому пути, чтобы просмотреть изображение.`,
       )
       expect(yield* Effect.promise(() => Bun.file(saved).exists())).toBe(true)
 
@@ -330,7 +330,7 @@ describe("generate_image", () => {
       }
       const explicit = yield* run({ prompt: "a cat", path: "cat.png" })
       expect(yield* notice(explicit)).toContain(
-        `Saved 2 images: ${path.join(directory, "cat.jpg")}, ${path.join(directory, "cat-1.jpg")} (test/painter).\nNote: Image 2 of 3 was withheld by xAI moderation.\nUse the read tool on these paths`,
+        `Запрос изображения завершён. Сохранено 2 изображений: ${path.join(directory, "cat.jpg")}, ${path.join(directory, "cat-1.jpg")} (test/painter).\nПримечание: Image 2 of 3 was withheld by xAI moderation.\nИспользуйте инструмент read по этим путям, чтобы просмотреть изображения.`,
       )
       expect(yield* Effect.promise(() => Bun.file(path.join(directory, "cat.jpg")).exists())).toBe(true)
       expect(yield* Effect.promise(() => Bun.file(path.join(directory, "cat-1.jpg")).exists())).toBe(true)
@@ -367,11 +367,11 @@ describe("generate_image", () => {
       }
       const partial = yield* notice(yield* run({ prompt: "a dog", path: "dog.png" }))
       expect(partial).toContain(
-        `state="completed">\nSaved 1 of 3 images: ${path.join(directory, "dog.jpg")} (test/painter); stopped at ${path.join(directory, "dog-1.jpg")}: `,
+        `state="completed">\nСохранено 1 из 3 изображений: ${path.join(directory, "dog.jpg")} (test/painter); остановлено на ${path.join(directory, "dog-1.jpg")}: `,
       )
       expect(partial).not.toContain("dog-1.jpg: .")
       expect(partial).toContain(
-        ".\nNote: Image 4 of 4 was withheld by xAI moderation.\nUse the read tool on the saved path to view the image.",
+        ".\nПримечание: Image 4 of 4 was withheld by xAI moderation.\nИспользуйте инструмент read для сохранённого пути, чтобы просмотреть изображение.",
       )
       expect(yield* Effect.promise(() => Bun.file(path.join(directory, "dog.jpg")).exists())).toBe(true)
       expect(yield* Effect.promise(() => Bun.file(path.join(directory, "dog-2.jpg")).exists())).toBe(false)
@@ -404,7 +404,7 @@ describe("generate_image", () => {
         images: ["win:C:\\Users\\worker\\Project.v2\\in.png"],
         path: "win:C:\\Users\\worker\\Project.v2\\out",
       })
-      expect(yield* notice(result)).toContain("Saved image: C:\\Users\\worker\\Project.v2\\out.jpg (test/painter).")
+      expect(yield* notice(result)).toContain("Сохранено изображение: C:\\Users\\worker\\Project.v2\\out.jpg (test/painter).")
       expect(fixture.requests[0]?.images).toEqual([{ data: PNG, mime: "image/png", name: "in.png" }])
       expect(
         Buffer.from((yield* machine.files.read("C:\\Users\\worker\\Project.v2\\out.jpg")).bytes).toString("base64"),
@@ -437,7 +437,7 @@ describe("generate_image", () => {
       })
       const result = yield* run({ prompt: "x", path: "out.png" })
       expect(yield* notice(result)).toBe(
-        `<background-result kind="image" id="${result.metadata?.jobID}" state="error">\nImage request failed for ${path.join(directory, "out")}: The prompt was rejected\n</background-result>`,
+        `<background-result kind="image" id="${result.metadata?.jobID}" state="error">\nЗапрос изображения для ${path.join(directory, "out")} завершился ошибкой: The prompt was rejected\n</background-result>`,
       )
       expect(yield* Effect.promise(() => Bun.file(path.join(directory, "out.png")).exists())).toBe(false)
     }),
@@ -454,7 +454,7 @@ describe("generate_image", () => {
       expect((yield* jobs.get(id))?.status).toBe("running")
       yield* jobs.cancel(id)
       expect(yield* notice(result)).toBe(
-        `<background-result kind="image" id="${id}" state="cancelled">\nImage request for ${path.join(directory, "out")} was cancelled.\n</background-result>`,
+        `<background-result kind="image" id="${id}" state="cancelled">\nЗапрос изображения для ${path.join(directory, "out")} отменён.\n</background-result>`,
       )
       expect(yield* Effect.promise(() => Bun.file(path.join(directory, "out.png")).exists())).toBe(false)
     }),
@@ -493,7 +493,7 @@ describe("generate_image", () => {
       const onceResult = yield* run({ prompt: "x", path: externalOut })
       fixture.deny = "external_directory"
       yield* Deferred.succeed(release, undefined)
-      expect(yield* notice(onceResult)).toContain(`Saved image: ${externalOut}.jpg (test/painter).`)
+      expect(yield* notice(onceResult)).toContain(`Сохранено изображение: ${externalOut}.jpg (test/painter).`)
       expect(fixture.assertions.filter((item) => item.action === "external_directory")).toHaveLength(1)
 
       // A deny rule added while the background call is running blocks writing before disk access.
@@ -661,7 +661,7 @@ describe("generate_image", () => {
       }
       const single = yield* run({ prompt: "a vector logo", path: "logo.png" })
       const logoSvg = path.join(directory, "logo.svg")
-      expect(yield* notice(single)).toContain(`Image request finished. Saved image: ${logoSvg} (test/painter).`)
+      expect(yield* notice(single)).toContain(`Запрос изображения завершён. Сохранено изображение: ${logoSvg} (test/painter).`)
       expect(yield* Effect.promise(() => Bun.file(logoSvg).exists())).toBe(true)
       expect(yield* Effect.promise(() => Bun.file(path.join(directory, "logo.png")).exists())).toBe(false)
 
@@ -675,7 +675,7 @@ describe("generate_image", () => {
       const layered = yield* run({ prompt: "layers", path: "layers.png" })
       const layersSvg = path.join(directory, "layers.svg")
       const layersPng = path.join(directory, "layers-1.png")
-      expect(yield* notice(layered)).toContain(`Saved 2 images: ${layersSvg}, ${layersPng} (test/painter).`)
+      expect(yield* notice(layered)).toContain(`Сохранено 2 изображений: ${layersSvg}, ${layersPng} (test/painter).`)
       expect(yield* Effect.promise(() => Bun.file(layersSvg).exists())).toBe(true)
       expect(yield* Effect.promise(() => Bun.file(layersPng).exists())).toBe(true)
 
@@ -685,7 +685,7 @@ describe("generate_image", () => {
       }
       const mislabeled = yield* run({ prompt: "photo", path: "photo.png" })
       const photoJpg = path.join(directory, "photo.jpg")
-      expect(yield* notice(mislabeled)).toContain(`Image request finished. Saved image: ${photoJpg} (test/painter).`)
+      expect(yield* notice(mislabeled)).toContain(`Запрос изображения завершён. Сохранено изображение: ${photoJpg} (test/painter).`)
       expect(yield* Effect.promise(() => Bun.file(photoJpg).exists())).toBe(true)
     }),
   )

@@ -8,7 +8,7 @@ import { Session } from "../../session.js"
 import { toolFailure } from "../runtime.js"
 
 export const Input = Schema.Struct({
-  sessionID: Session.ID.annotate({ description: "The session to interrupt." }),
+  sessionID: Session.ID.annotate({ description: "Сессия для прерывания." }),
 })
 
 export const Plugin = {
@@ -32,7 +32,7 @@ export const Plugin = {
       .transform((editor) => {
         editor.add({
           name: "interrupt",
-          description: "Interrupt a session, and stop its background commands and subagents too.",
+          description: "Прерывает сессию и останавливает её фоновые команды и субагентов.",
           input: Input,
           output: Schema.String,
           options: { namespace: "opencode.session", codemode: true },

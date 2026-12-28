@@ -61,20 +61,20 @@ describe("CodeModeCatalog.build", () => {
   test("lists tools with signatures, other top-level tools with a sentence each, and namespaces with their descriptions", () => {
     expect(listing(render(world))).toBe(
       [
-        "## Tools",
+        "## Инструменты",
         "",
         "- tools.read({",
         "  id: string,",
         "}): Promise<string> // Read a file.",
-        "Other tools (look up the signature with `search(...)` before calling):",
+        "Другие инструменты (посмотрите сигнатуру через `search(...)` перед вызовом):",
         "- tools.approve_alert // Approve an alert.",
         "- tools.generate_image // Generate an image.",
         "",
-        "## Namespaces",
+        "## Пространства имён",
         "",
-        "A namespace is not a tool. Call `search({ namespace })` to find its tools.",
+        "Пространство имён — не инструмент. Вызовите `search({ namespace })`, чтобы найти его инструменты.",
         "- github",
-        "- opencode // Manage OpenCode. (more: search)",
+        "- opencode // Manage OpenCode. (ещё: search)",
         "  - tools.opencode.session.move({",
         "    id: string,",
         "  }): Promise<string> // Move a session.",
@@ -89,9 +89,9 @@ describe("CodeModeCatalog.build", () => {
     expect(listing(render(world))).not.toContain("browser")
     expect(listing(render([namespace("github", [pinned("github.get_issue", "Get an issue.")])]))).toBe(
       [
-        "## Namespaces",
+        "## Пространства имён",
         "",
-        "A namespace is not a tool. Call `search({ namespace })` to find its tools.",
+        "Пространство имён — не инструмент. Вызовите `search({ namespace })`, чтобы найти его инструменты.",
         "- github",
         "  - tools.github.get_issue({",
         "    id: string,",
@@ -106,12 +106,12 @@ describe("CodeModeCatalog.build", () => {
     )
     const lines = listing(render(many)).split("\n")
     expect(lines.slice(0, 4)).toEqual([
-      "## Tools",
+      "## Инструменты",
       "",
-      "Other tools (look up the signature with `search(...)` before calling):",
+      "Другие инструменты (посмотрите сигнатуру через `search(...)` перед вызовом):",
       "- tools.plugin_0000 // Plugin.",
     ])
-    expect(lines.at(-1)).toBe("More tools aren't listed here: find them with `search(...)`.")
+    expect(lines.at(-1)).toBe("Дополнительные инструменты здесь не перечислены: найдите их через `search(...)`.")
     // About 2,000 tokens of lines, at 4 characters a token.
     const shown = lines.filter((line) => line.startsWith("- tools."))
     expect(shown.join("").length / 4).toBeLessThanOrEqual(2_000)
@@ -121,11 +121,11 @@ describe("CodeModeCatalog.build", () => {
     // The marker comes and goes only when the list stops or starts fitting.
     const fitting = many.slice(0, shown.length)
     expect(update(fitting, many)).toBe(
-      "Code Mode catalog updated.\n\n" +
-        "Other tools (look up the signature with `search(...)` before calling):\n" +
-        "More tools aren't listed here: find them with `search(...)`.",
+      "Каталог Code Mode обновлён.\n\n" +
+        "Другие инструменты (посмотрите сигнатуру через `search(...)` перед вызовом):\n" +
+        "Дополнительные инструменты здесь не перечислены: найдите их через `search(...)`.",
     )
-    expect(update(many, fitting)).toBe("Code Mode catalog updated.\n\nEvery other tool is listed now.")
+    expect(update(many, fitting)).toBe("Каталог Code Mode обновлён.\n\nТеперь перечислены все остальные инструменты.")
   })
 
   test("keeps the first-registered other top-level tools within the budget, in an order that doesn't depend on load order", () => {
@@ -139,7 +139,7 @@ describe("CodeModeCatalog.build", () => {
     ]
     const text = listing(render([...plugins, ...builtins]))
     expect(text).toContain("- tools.cd // Change directory.\n- tools.generate_image // Generate an image.")
-    expect(text).toContain("More tools aren't listed here")
+    expect(text).toContain("Дополнительные инструменты здесь не перечислены")
     expect(text).not.toContain("a_plugin_399")
     // Within the budget, plugins loading in another order sends nothing. Past it, a new order can change which fit.
     const few = [...plugins.slice(0, 50), ...builtins]
@@ -153,7 +153,7 @@ describe("CodeModeCatalog.build", () => {
 
   test("renders only the no-tools notice for an empty catalog", () => {
     expect(render([namespace("browser", [], "Drive the desktop browser.")])).toBe(
-      "No Code Mode tools are currently available. Later Code Mode catalog updates may add or remove tools. Do not call `execute` unless there is at least one available Code Mode tool.",
+      "Инструменты Code Mode сейчас недоступны. Последующие обновления каталога Code Mode могут добавить или удалить инструменты. Не вызывайте `execute`, если нет хотя бы одного доступного инструмента Code Mode.",
     )
   })
 
@@ -183,20 +183,20 @@ describe("CodeModeCatalog.build", () => {
     }
     expect(listing(CodeModeInstructions.render(decode(legacy)))).toBe(
       [
-        "## Tools",
+        "## Инструменты",
         "",
         "- tools.read({",
         "  path: string,",
         "}) // Read.",
         "  // More.",
-        "Other tools (look up the signature with `search(...)` before calling):",
+        "Другие инструменты (посмотрите сигнатуру через `search(...)` перед вызовом):",
         "- tools.classify",
         "",
-        "## Namespaces",
+        "## Пространства имён",
         "",
-        "A namespace is not a tool. Call `search({ namespace })` to find its tools.",
+        "Пространство имён — не инструмент. Вызовите `search({ namespace })`, чтобы найти его инструменты.",
         "- github",
-        "- opencode // Manage OpenCode. (more: search)",
+        "- opencode // Manage OpenCode. (ещё: search)",
         "  - tools.opencode.session_create({",
         "    id: string,",
         "  }) // Create.",
@@ -232,15 +232,15 @@ describe("CodeModeInstructions.update", () => {
     ]
     expect(update(world, current)).toBe(
       [
-        "Code Mode catalog updated.",
+        "Каталог Code Mode обновлён.",
         [
-          "Added or updated tools (replaces any earlier signature):",
+          "Добавлены или обновлены инструменты (заменяет прежнюю сигнатуру):",
           "- tools.opencode.models({",
           "  id: string,",
           "}): Promise<string> // List models.",
         ].join("\n"),
-        "Added or updated namespaces (replaces any earlier entry):\n- linear\n- opencode // Manage OpenCode.",
-        "Other tools (look up the signature with `search(...)` before calling):\n- tools.cd // Change directory.\n- tools.generate_image // Generate or edit an image.",
+        "Добавлены или обновлены пространства имён (заменяет прежнюю запись):\n- linear\n- opencode // Manage OpenCode.",
+        "Другие инструменты (посмотрите сигнатуру через `search(...)` перед вызовом):\n- tools.cd // Change directory.\n- tools.generate_image // Generate or edit an image.",
       ].join("\n\n"),
     )
   })
@@ -254,13 +254,13 @@ describe("CodeModeInstructions.update", () => {
     ]
     expect(update(github(true), github(false))).toBe(
       [
-        "Code Mode catalog updated.",
-        "Added or updated namespaces (replaces any earlier entry):\n- github (more: search)",
-        "Signatures removed (search before calling; the tool may be gone): tools.github.get_issue.",
+        "Каталог Code Mode обновлён.",
+        "Добавлены или обновлены пространства имён (заменяет прежнюю запись):\n- github (ещё: search)",
+        "Сигнатуры удалены (ищите перед вызовом; инструмент может исчезнуть): tools.github.get_issue.",
       ].join("\n\n"),
     )
     expect(update(github(false), github(true))).toEndWith(
-      "Added or updated namespaces (replaces any earlier entry):\n- github",
+      "Добавлены или обновлены пространства имён (заменяет прежнюю запись):\n- github",
     )
   })
 
@@ -271,15 +271,15 @@ describe("CodeModeInstructions.update", () => {
       namespace("github", [tool("get_issue", "Get an issue.")]),
     ]
     expect(update(world, [pinned("read", "Read a file."), ...current])).toBe(
-      "Code Mode catalog updated.\n\nNamespaces no longer available (do not call): `opencode`.",
+      "Каталог Code Mode обновлён.\n\nПространства имён больше недоступны (не вызывайте): `opencode`.",
     )
     // Unpinning a top-level tool replaces its line; removing an unlisted one names it.
     expect(update(world, [tool("read", "Read a file."), ...current.slice(1)])).toBe(
       [
-        "Code Mode catalog updated.",
-        "Other tools (look up the signature with `search(...)` before calling):\n- tools.read // Read a file.",
-        "No longer listed (search before calling; the tool may be gone): tools.approve_alert.",
-        "Namespaces no longer available (do not call): `opencode`.",
+        "Каталог Code Mode обновлён.",
+        "Другие инструменты (посмотрите сигнатуру через `search(...)` перед вызовом):\n- tools.read // Read a file.",
+        "Больше не перечислены (ищите перед вызовом; инструмент может исчезнуть): tools.approve_alert.",
+        "Пространства имён больше недоступны (не вызывайте): `opencode`.",
       ].join("\n\n"),
     )
     const withoutWorktree = world.map((entry) =>
@@ -288,7 +288,7 @@ describe("CodeModeInstructions.update", () => {
         : entry,
     )
     expect(update(world, withoutWorktree)).toBe(
-      "Code Mode catalog updated.\n\nNamespace entries removed (search before calling): `opencode.worktree`.",
+      "Каталог Code Mode обновлён.\n\nЗаписи пространств имён удалены (ищите перед вызовом): `opencode.worktree`.",
     )
     const dashed = (pinnedTool: boolean) =>
       namespace("context-7", [
@@ -296,16 +296,16 @@ describe("CodeModeInstructions.update", () => {
         tool("query", "Query."),
       ])
     expect(update([dashed(true)], [dashed(false)])).toBe(
-      "Code Mode catalog updated.\n\n" +
-        "Added or updated namespaces (replaces any earlier entry):\n- context-7\n\n" +
-        'Signatures removed (search before calling; the tool may be gone): tools["context-7"].resolve.',
+      "Каталог Code Mode обновлён.\n\n" +
+        "Добавлены или обновлены пространства имён (заменяет прежнюю запись):\n- context-7\n\n" +
+        'Сигнатуры удалены (ищите перед вызовом; инструмент может исчезнуть): tools["context-7"].resolve.',
     )
     expect(
       update(
         world,
         world.filter((entry) => entry.type === "namespace"),
       ),
-    ).toContain("No other tools are listed now.")
+    ).toContain("Другие инструменты теперь не перечислены.")
   })
 
   test("keeps a nested namespace's tools when only its own line goes", () => {
@@ -320,10 +320,10 @@ describe("CodeModeInstructions.update", () => {
       ),
     ]
     expect(update(session("Sessions."), session())).toBe(
-      "Code Mode catalog updated.\n\nNamespace entries removed (search before calling): `opencode.session`.",
+      "Каталог Code Mode обновлён.\n\nЗаписи пространств имён удалены (ищите перед вызовом): `opencode.session`.",
     )
     expect(update(session(), session("Sessions."))).toBe(
-      "Code Mode catalog updated.\n\nAdded or updated namespaces (replaces any earlier entry):\n- opencode.session // Sessions.",
+      "Каталог Code Mode обновлён.\n\nДобавлены или обновлены пространства имён (заменяет прежнюю запись):\n- opencode.session // Sessions.",
     )
   })
 
@@ -332,21 +332,21 @@ describe("CodeModeInstructions.update", () => {
       namespace("a", [namespace("b", [namespace("c", [tool("run", "Run.")], description)], "B tools.")], "A tools."),
     ]
     expect(update(deep("C tools."), deep())).toBe(
-      "Code Mode catalog updated.\n\nNamespace entries removed (search before calling): `a.b.c`.",
+      "Каталог Code Mode обновлён.\n\nЗаписи пространств имён удалены (ищите перед вызовом): `a.b.c`.",
     )
     // With the top-level namespace gone, its nested ones go with it.
     expect(update(deep("C tools."), [tool("other", "Other.")])).toContain(
-      "Namespaces no longer available (do not call): `a`.",
+      "Пространства имён больше недоступны (не вызывайте): `a`.",
     )
   })
 
   test("restates the whole catalog when its header changed or either side is empty", () => {
     const catalog = CodeModeCatalog.build({ tools: world })
     expect(CodeModeInstructions.update(withHeader(catalog, "# Code Mode\n\nOlder wording."), catalog)).toBe(
-      `Code Mode catalog updated. This catalog replaces the previous one:\n\n${render(world)}`,
+      `Каталог Code Mode обновлён. Этот каталог заменяет предыдущий:\n\n${render(world)}`,
     )
-    expect(update([], world)).toContain("This catalog replaces the previous one:\n\n# Code Mode")
-    expect(update(world, [])).toContain("No Code Mode tools are currently available.")
+    expect(update([], world)).toContain("Этот каталог заменяет предыдущий:\n\n# Code Mode")
+    expect(update(world, [])).toContain("Инструменты Code Mode сейчас недоступны.")
   })
 })
 
@@ -357,8 +357,8 @@ type Belief = Map<string, string>
 function keyOf(line: string) {
   const tool = /^ {0,2}- (tools(?:\.[\w$]+|\["[^"]+"\])+)(?:\(| \/\/|$)/.exec(line)?.[1]
   if (tool !== undefined) return `tool:${path(tool)}`
-  if (line.startsWith("Other tools (look up")) return "other"
-  if (line.startsWith("More tools aren't listed here")) return "more"
+  if (line.startsWith("Другие инструменты (посмотрите")) return "other"
+  if (line.startsWith("Дополнительные инструменты здесь не перечислены")) return "more"
   const name = /^ {0,2}- ([\w.-]+)(?: \/\/| \(|$)/.exec(line)?.[1]
   if (name !== undefined) return `namespace:${name}`
   throw new Error(`not a listing: ${line}`)
@@ -369,7 +369,7 @@ function path(expression: string) {
 }
 
 const starts = (line: string) =>
-  /^ {0,2}- /.test(line) || line.startsWith("Other tools (look up") || line.startsWith("More tools aren't listed here")
+  /^ {0,2}- /.test(line) || line.startsWith("Другие инструменты (посмотрите") || line.startsWith("Дополнительные инструменты здесь не перечислены")
 // A top-level tool listed without its signature.
 const unlisted = (text: string) => /^- tools(?:\.[\w$]+|\["[^"]+"\])+(?: \/\/|$)/.test(text)
 
@@ -391,31 +391,31 @@ function blocks(lines: ReadonlyArray<string>, indented: boolean) {
 
 function read(belief: Belief, text: string) {
   if (text === "") return
-  if (text.includes("No Code Mode tools are currently available")) return belief.clear()
-  if (text.startsWith("# Code Mode") || text.includes("This catalog replaces the previous one:")) {
+  if (text.includes("Инструменты Code Mode сейчас недоступны")) return belief.clear()
+  if (text.startsWith("# Code Mode") || text.includes("Этот каталог заменяет предыдущий:")) {
     belief.clear()
     const lines = listing(text)
       .split("\n")
-      .filter((line) => line !== "" && !line.startsWith("## ") && !line.startsWith("A namespace is not a tool."))
+      .filter((line) => line !== "" && !line.startsWith("## ") && !line.startsWith("Пространство имён — не инструмент."))
     for (const [key, block] of blocks(lines, true)) belief.set(key, block)
     return
   }
   for (const paragraph of text.split("\n\n")) {
     const [first = "", ...rest] = paragraph.split("\n")
-    if (first.startsWith("Added or updated")) for (const [key, block] of blocks(rest, false)) belief.set(key, block)
-    if (first.startsWith("Other tools (look up"))
+    if (first.startsWith("Добавлены или обновлены")) for (const [key, block] of blocks(rest, false)) belief.set(key, block)
+    if (first.startsWith("Другие инструменты (посмотрите"))
       for (const [key, block] of blocks(paragraph.split("\n"), false)) belief.set(key, block)
-    if (first === "No other tools are listed now.")
+    if (first === "Другие инструменты теперь не перечислены.")
       for (const [key, block] of [...belief])
         if (key === "other" || key === "more" || unlisted(block)) belief.delete(key)
-    if (first === "Every other tool is listed now.") belief.delete("more")
-    if (first.startsWith("No longer listed ("))
+    if (first === "Теперь перечислены все остальные инструменты.") belief.delete("more")
+    if (first.startsWith("Больше не перечислены ("))
       for (const match of first.matchAll(/tools(?:\.[\w$]+|\["[^"]+"\])+/g)) belief.delete(`tool:${path(match[0])}`)
-    if (first.startsWith("Signatures removed"))
+    if (first.startsWith("Сигнатуры удалены"))
       for (const match of first.matchAll(/tools(?:\.[\w$]+|\["[^"]+"\])+/g)) belief.delete(`tool:${path(match[0])}`)
-    if (first.startsWith("Namespace entries removed"))
+    if (first.startsWith("Записи пространств имён удалены"))
       for (const match of first.matchAll(/`([^`]+)`/g)) belief.delete(`namespace:${match[1]}`)
-    if (first.startsWith("Namespaces no longer available"))
+    if (first.startsWith("Пространства имён больше недоступны"))
       for (const match of first.matchAll(/`([^`]+)`/g))
         for (const key of [...belief.keys()])
           if (
@@ -614,7 +614,7 @@ test("catalog updates match a fresh catalog", () => {
           previous.header === current.header
         ) {
           counts.updates += 1
-          if (text.includes("This catalog replaces the previous one:")) counts.replacements += 1
+          if (text.includes("Этот каталог заменяет предыдущий:")) counts.replacements += 1
         }
         read(belief, text ?? "")
         const fresh: Belief = new Map()
@@ -626,7 +626,7 @@ test("catalog updates match a fresh catalog", () => {
           blocks: sorted(new Map(current.blocks.map((block) => [CodeModeCatalog.key(block), block.text]))),
         })
         const others = rendered.split("\n").filter((line) => /^- tools\S* \/\/ /.test(line) && !line.includes("("))
-        const more = rendered.includes("More tools aren't listed here")
+        const more = rendered.includes("Дополнительные инструменты здесь не перечислены")
         expect({ context, more }).toEqual({ context, more: others.length < unpinned })
         expect(others.join("").length / 4).toBeLessThanOrEqual(2_000)
         if (more) counts.overBudget += 1
@@ -635,7 +635,7 @@ test("catalog updates match a fresh catalog", () => {
           const line = rendered
             .split("\n")
             .find((item) => new RegExp(`^ {0,2}- ${name.replace(/\./g, "\\.")}( |$)`).test(item))
-          expect({ context, name, hidden: / \(more: search\)$/.test(line ?? "") }).toEqual({
+          expect({ context, name, hidden: / \(ещё: search\)$/.test(line ?? "") }).toEqual({
             context,
             name,
             hidden,

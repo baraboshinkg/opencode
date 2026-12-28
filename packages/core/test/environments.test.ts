@@ -540,7 +540,7 @@ describe("Environments", () => {
         const warmObs = yield* InstructionState.observe(db, warmList, sessionID)
         expect(warmObs.current["core/cwd-instructions"]).toBeDefined()
         const rendered = yield* readInitial(warmList)
-        expect(rendered.text).toContain(`Instructions from: ${wrkID}:/workspace/AGENTS.md\nSandbox rules`)
+        expect(rendered.text).toContain(`Инструкции из: ${wrkID}:/workspace/AGENTS.md\nSandbox rules`)
       }).pipe(Effect.provide(layer))
     }),
   )

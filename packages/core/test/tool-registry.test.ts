@@ -2049,7 +2049,7 @@ describe("Tool", () => {
       const toolSet = yield* service.snapshot()
       const execute = toolSet.definitions.find((tool) => tool.name === "execute")
       expect(codeModeListings(toolSet.codeModeCatalog!)[0]?.line).toContain("tools.echo")
-      expect(execute?.description).toContain("confined Code Mode runtime")
+      expect(execute?.description).toContain("изолированной среде Code Mode")
       expect(execute?.description).not.toContain("Echo text")
       yield* Scope.close(scope, Exit.void)
       yield* transform(service, {

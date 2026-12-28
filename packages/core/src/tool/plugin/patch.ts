@@ -21,7 +21,7 @@ export const name = "patch"
 
 export const Input = Schema.Struct({
   patchText: Schema.String.annotate({
-    description: "The full patch text describing add, update, and delete operations",
+    description: "Полный текст патча с операциями добавления, обновления и удаления",
   }),
 })
 
@@ -65,7 +65,7 @@ export const Plugin = {
                 codemode: {
                   pinned: true,
                   description:
-                    "Apply multi-file edits inside `*** Begin Patch` ... `*** End Patch`. Start each operation with `*** Add File: <path>` (every content line prefixed with `+`), `*** Delete File: <path>`, or `*** Update File: <path>` (optional `*** Move to: <path>`, then `@@ [context]` hunks with space/`-`/`+` line prefixes).",
+                    "Применяет изменения нескольких файлов внутри `*** Begin Patch` ... `*** End Patch`. Начинайте каждую операцию с `*** Add File: <path>` (каждая строка содержимого с префиксом `+`), `*** Delete File: <path>` или `*** Update File: <path>` (необязательно `*** Move to: <path>`, затем фрагменты `@@ [context]` с префиксами строк пробел/`-`/`+`).",
                 },
                 permission: "edit",
               }

@@ -273,21 +273,21 @@ test("subagent_join wordings reflect sync default and background notices", () =>
   const child = Session.ID.make("ses_wording_child")
   const joined = SubagentTool.backgroundResult(child, false, true)
   expect(joined.output).toContain(
-    'The subagent is working in the background (sessionID: ses_wording_child). You will receive a <background-result kind="subagent"> message when it goes idle.',
+    'Субагент работает в фоне (sessionID: ses_wording_child). Вы получите сообщение <background-result kind="subagent">, когда он станет простаивать.',
   )
-  expect(joined.output).not.toContain("later round of work")
+  expect(joined.output).not.toContain("следующего раунда работы")
   expect(SubagentTool.description(false, true)).toContain(
-    "By default (background omitted or false) the call waits for the child's final answer and returns it directly with the session ID.",
+    "По умолчанию (background опущен или false) вызов ждёт итоговый ответ дочернего агента и возвращает его напрямую вместе с sessionID.",
   )
   expect(SubagentTool.description(false, true)).toContain(
-    'A background subagent reports a `<background-result kind="subagent">` message when the child goes idle.',
+    'Фоновый субагент отправляет сообщение `<background-result kind="subagent">`, когда дочерний агент становится простаивающим.',
   )
-  expect(SubagentTool.description(false, true)).not.toContain("each time the child goes idle")
+  expect(SubagentTool.description(false, true)).not.toContain("каждый раз, когда дочерний агент становится простаивающим")
 
   const legacy = SubagentTool.backgroundResult(child, false)
-  expect(legacy.output).toContain("when it goes idle, and again after each later round of work.")
+  expect(legacy.output).toContain("когда он станет простаивать, и ещё раз после каждого следующего раунда работы.")
   expect(SubagentTool.description(false)).toContain(
-    "A background subagent reports a `<background-result kind=\"subagent\">` message each time the child goes idle, including after later work.",
+    "Фоновый субагент отправляет сообщение `<background-result kind=\"subagent\">` каждый раз, когда дочерний агент становится простаивающим, включая после следующих раундов работы.",
   )
   expect(SubagentTool.completedResult(child, "final answer")).toEqual({
     sessionID: child,
@@ -609,7 +609,7 @@ describe("SubagentTool", () => {
             status: "completed",
             output: { status: "running" },
             metadata: { status: "running" },
-            content: [{ type: "text", text: expect.stringContaining("working in the background") }],
+            content: [{ type: "text", text: expect.stringContaining("работает в фоне") }],
           })
           expect(settled.metadata).toEqual({
             sessionID: outputSessionID(settled.metadata),
@@ -711,7 +711,7 @@ describe("SubagentTool", () => {
             status: "completed",
             output: { status: "running" },
             metadata: { status: "running" },
-            content: [{ type: "text", text: expect.stringContaining("working in the background") }],
+            content: [{ type: "text", text: expect.stringContaining("работает в фоне") }],
           })
           const child = yield* sessions.get(outputSessionID(settled.metadata))
           expect(settled.output).toMatchObject({ sessionID: child.id, status: "running" })
@@ -725,7 +725,7 @@ describe("SubagentTool", () => {
             model: childModel,
           })
           expect((yield* sessions.inbox(child.id)).find((message) => message.type === "user")?.payload.text).toBe(
-            "You are a subagent spawned by another session.\nreview this",
+            "Вы — субагент, запущенный другой сессией.\nreview this",
           )
 
           const fallback = yield* executeTool(registry, {
@@ -792,7 +792,7 @@ describe("SubagentTool", () => {
             (yield* sessions.inbox(childID)).flatMap((message) =>
               message.type === "user" ? [message.payload.text] : [],
             ),
-          ).toEqual(["You are a subagent spawned by another session.\nreview this", "continue this"])
+          ).toEqual(["Вы — субагент, запущенный другой сессией.\nreview this", "continue this"])
           expect(second).toMatchObject({
             status: "completed",
             output: { status: "running" },
@@ -1741,7 +1741,7 @@ describe("SubagentTool synchronous execution", () => {
         (yield* f.sessions.context(childID)).flatMap((message) =>
           message.type === "user" ? [message.text] : [],
         ),
-      ).toEqual(["You are a subagent spawned by another session.\nreview this", "continue this"])
+      ).toEqual(["Вы — субагент, запущенный другой сессией.\nreview this", "continue this"])
       expect(
         (yield* f.sessions.context(f.parent.id)).filter(
           (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
@@ -1813,7 +1813,7 @@ describe("SubagentTool synchronous execution", () => {
       })
       expect(
         (yield* f.sessions.context(childID)).flatMap((message) => (message.type === "user" ? [message.text] : [])),
-      ).toEqual(["You are a subagent spawned by another session.\nreview this", "continue finished"])
+      ).toEqual(["Вы — субагент, запущенный другой сессией.\nreview this", "continue finished"])
       expect(
         (yield* f.sessions.context(f.parent.id)).filter(
           (message) => message.type === "synthetic" && message.metadata?.source === "subagent",
@@ -2059,7 +2059,7 @@ describe("SubagentTool synchronous execution", () => {
         (yield* f.sessions.context(childID)).flatMap((message) =>
           message.type === "user" ? [message.text] : [],
         ),
-      ).toEqual(["You are a subagent spawned by another session.\nreview this"])
+      ).toEqual(["Вы — субагент, запущенный другой сессией.\nreview this"])
       expect((yield* llm.requests()).filter((request) => request.model.id === "child")).toHaveLength(1)
       expect(yield* f.jobs.pendingBackground).toEqual([])
       expect(yield* f.jobs.backgroundJobs).toEqual([])
@@ -2078,7 +2078,7 @@ describe("SubagentTool synchronous execution", () => {
         (yield* f.sessions.context(childID)).flatMap((message) =>
           message.type === "user" ? [message.text] : [],
         ),
-      ).toEqual(["You are a subagent spawned by another session.\nreview this", "continue in foreground"])
+      ).toEqual(["Вы — субагент, запущенный другой сессией.\nreview this", "continue in foreground"])
       expect(
         (yield* f.sessions.context(f.parent.id)).filter(
           (message) => message.type === "synthetic" && message.metadata?.source === "subagent",

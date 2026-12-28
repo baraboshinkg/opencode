@@ -17,7 +17,7 @@ import type { SessionSchema } from "../../session/schema.js"
 export const View = Schema.Struct({
   id: Automation.ID,
   name: Schema.String,
-  sessionID: Automation.Info.fields.sessionID.annotate({ description: "The Session that created it, if any." }),
+  sessionID: Automation.Info.fields.sessionID.annotate({ description: "Сессия, создавшая автоматизацию, если есть." }),
   trigger: Automation.Trigger,
   tz: Schema.String,
   status: Automation.Status,
@@ -34,12 +34,12 @@ export const View = Schema.Struct({
 export type View = typeof View.Type
 
 const ListOutput = Schema.Struct({
-  now: Schema.String.annotate({ description: "The current time, in UTC." }),
+  now: Schema.String.annotate({ description: "Текущее время в UTC." }),
   automations: Schema.Array(View),
 })
 
 export const IDInput = Schema.Struct({
-  id: Automation.ID.annotate({ description: "Automation id from automation.list." }),
+  id: Automation.ID.annotate({ description: "ID автоматизации из automation.list." }),
 })
 
 const UpdateInput = Schema.Struct({ ...IDInput.fields, ...Automation.Update.fields })
@@ -91,12 +91,12 @@ export const Plugin = {
         editor.namespace({
           name: "automation",
           description:
-            "Schedule recurring or one-off jobs (cron jobs, timers, reminders). Each one runs a prompt or Code Mode action at a time, every interval, on a cron or when a connected MCP server pushes an event. Use these when the user asks you to schedule, remind, repeat or check back on something, instead of waiting, sleeping or polling.",
+            "Планирует повторяющиеся или разовые задачи (cron-задачи, таймеры, напоминания). Каждая запускает промпт или действие Code Mode в заданное время, через интервал, по cron либо когда подключённый MCP-сервер отправляет событие. Используйте, когда пользователь просит запланировать, напомнить, повторить или проверить что-то позже, вместо ожидания, сна или опроса.",
         })
         editor.add({
           name: "create",
           description:
-            "Create an automation that runs a prompt, a Code Mode script, or a shell command once at a set time, on an interval, on a cron, or when an MCP server sends an event.",
+            "Создаёт автоматизацию, которая запускает промпт, скрипт Code Mode или команду оболочки один раз в заданное время, через интервал, по cron либо когда MCP-сервер отправляет событие.",
           input: Automation.Request,
           output: View,
           options: { namespace: "automation", codemode: true },
@@ -107,7 +107,7 @@ export const Plugin = {
         })
         editor.add({
           name: "update",
-          description: "Update an automation in place; omitted fields stay unchanged.",
+          description: "Обновляет автоматизацию на месте; опущенные поля остаются без изменений.",
           input: UpdateInput,
           output: View,
           options: { namespace: "automation", codemode: true },
@@ -120,7 +120,7 @@ export const Plugin = {
         })
         editor.add({
           name: "list",
-          description: "List this project's automations.",
+          description: "Перечисляет автоматизации этого проекта.",
           input: Schema.Struct({}),
           output: ListOutput,
           options: { namespace: "automation", codemode: { idempotent: true } },
@@ -137,7 +137,7 @@ export const Plugin = {
         })
         editor.add({
           name: "pause",
-          description: "Pause an automation. It keeps its settings and does not run until resumed.",
+          description: "Приостанавливает автоматизацию. Она сохраняет настройки и не запускается до возобновления.",
           input: IDInput,
           output: View,
           options: { namespace: "automation", codemode: true },
@@ -151,7 +151,7 @@ export const Plugin = {
         editor.add({
           name: "resume",
           description:
-            "Resume a paused automation. A missed `at` runs once; repeating timers resume at their next slot. Event watches request replay from their saved cursor.",
+            "Возобновляет приостановленную автоматизацию. Пропущенный `at` выполняется один раз; повторяющиеся таймеры возобновляются со следующего слота. Наблюдения за событиями запрашивают повтор с сохранённой позиции.",
           input: IDInput,
           output: View,
           options: { namespace: "automation", codemode: true },
@@ -164,7 +164,7 @@ export const Plugin = {
         })
         editor.add({
           name: "delete",
-          description: "Delete an automation for good.",
+          description: "Удаляет автоматизацию без возможности восстановления.",
           input: IDInput,
           output: RemoveOutput,
           options: { namespace: "automation", codemode: true },
@@ -182,7 +182,7 @@ export const Plugin = {
       if (!enabled()) return
       editor.add({
         name: "automation",
-        description: "create an automation, or list, update, pause, resume and delete this project's automations",
+        description: "создать автоматизацию или перечислить, обновить, приостановить, возобновить и удалить автоматизации этого проекта",
         execute: (input) =>
           ctx.session
             .prompt({

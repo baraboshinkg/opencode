@@ -22,10 +22,10 @@ export const Plugin = {
           name: "list_mcp_resources",
           options: { namespace: "opencode", codemode: { idempotent: true } },
           description:
-            "List documents, records, and other data exposed by MCP servers. Use this when the user refers to something that is not a local file, such as a URI with a custom scheme, then load a match with read_mcp_resource. Each entry names the server to read it from. Templates are resources addressed by a parameter such as a record ID; fill in the uriTemplate placeholders before reading.",
+            "Перечисляет документы, записи и другие данные, предоставляемые MCP-серверами. Используйте, когда пользователь ссылается на что-то не являющееся локальным файлом, например URI с нестандартной схемой, затем загрузите совпадение через read_mcp_resource. Каждая запись указывает сервер для чтения. Шаблоны — ресурсы, адресуемые параметром вроде ID записи; подставьте значения в заполнители uriTemplate перед чтением.",
           input: Schema.Struct({
             server: Schema.optionalKey(
-              Schema.String.annotate({ description: "MCP server name as configured. Omit to list every server." }),
+              Schema.String.annotate({ description: "Имя MCP-сервера как в конфигурации. Опустите, чтобы перечислить все серверы." }),
             ),
           }),
           output: Schema.Struct({
@@ -59,13 +59,13 @@ export const Plugin = {
           name: "read_mcp_resource",
           options: { namespace: "opencode", codemode: { idempotent: true } },
           description:
-            "Read one MCP resource by server and URI. Not for local files. Always return the full contents rather than slicing or filtering them; oversized output is truncated automatically and the full content is saved to a file you can read. Images and PDFs are shown to you directly.",
+            "Читает один MCP-ресурс по серверу и URI. Не для локальных файлов. Всегда возвращает полное содержимое, а не срез или фильтрацию; слишком большой вывод усекается автоматически, а полное содержимое сохраняется в файл, который вы можете прочитать. Изображения и PDF показываются вам напрямую.",
           input: Schema.Struct({
             server: Schema.String.annotate({
-              description: "The server field of the discovered resource.",
+              description: "Поле server обнаруженного ресурса.",
             }),
             uri: Schema.String.annotate({
-              description: "Exact resource URI from discovery, an expanded uriTemplate, or the user.",
+              description: "Точный URI ресурса из обнаружения, раскрытого uriTemplate или указанный пользователем.",
             }),
           }),
           output: Mcp.ResourceContent,

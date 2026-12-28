@@ -45,8 +45,8 @@ function selected(agent: Agent.Info): Selected | undefined {
   // also drop constraints the user added while the agent was selected.
   return {
     id: agent.id,
-    active: `You are the ${agent.name} agent. Follow these instructions while you are the ${agent.name} agent:\n\n${agent.instructions}`,
-    changed: `Your instructions as the ${agent.name} agent changed. These replace the previous ones:\n\n${agent.instructions}`,
-    inactive: `You are no longer the ${agent.name} agent. Stop following the instructions you were given as the ${agent.name} agent. Keep following anything the user asked for.`,
+    active: `Вы — агент ${agent.name}. Следуйте этим инструкциям, пока вы агент ${agent.name}:\n\n${agent.instructions}`,
+    changed: `Ваши инструкции как агента ${agent.name} изменились. Они заменяют предыдущие:\n\n${agent.instructions}`,
+    inactive: `Вы больше не агент ${agent.name}. Перестаньте следовать инструкциям, которые получили как агент ${agent.name}. Продолжайте следовать всему, что просил пользователь.`,
   }
 }

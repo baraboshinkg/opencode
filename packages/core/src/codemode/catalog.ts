@@ -60,9 +60,9 @@ export const key = (block: Block) =>
 // prettier-ignore
 export const header = `# Code Mode
 
-The tools and namespaces below, and \`search\`, cannot be called directly: they only work as JavaScript inside \`execute\`. Every other tool you have is a normal tool call: call it directly, never inside \`execute\`.
+Инструменты и пространства имён ниже, а также \`search\`, нельзя вызывать напрямую: они работают только как JavaScript внутри \`execute\`. Все остальные доступные инструменты — обычные вызовы: вызывайте их напрямую, никогда внутри \`execute\`.
 
-Tools with signatures below are ready to call on \`tools\` with \`await\`. For any other tool (standalone tools without signatures, or tools in a namespace) call \`search(...)\` first and use the exact \`path\` and \`signature\` it returns, for example \`await tools.github.get_issue({ ... })\`. Search before saying you can't do something. Never guess names or arguments.
+Инструменты с сигнатурами ниже готовы к вызову в \`tools\` с \`await\`. Для любого другого инструмента (отдельные инструменты без сигнатур или инструменты в пространстве имён) сначала вызовите \`search(...)\` и используйте точные \`path\` и \`signature\`, которые он вернёт, например \`await tools.github.get_issue({ ... })\`. Ищите перед тем, как сказать, что не можете что-то сделать. Никогда не угадывайте имена или аргументы.
 
 - ${searchSignature}`
 
@@ -115,7 +115,7 @@ function folded(namespace: Namespace): ReadonlyArray<Tool> {
 // Marks a namespace that shows some of its tools but not all, without counting them, so it changes only when that flips.
 // One that shows none needs no mark: the namespace intro already says to search.
 const more = (tools: ReadonlyArray<{ readonly pinned?: boolean }>) =>
-  tools.some((tool) => tool.pinned) && tools.some((tool) => !tool.pinned) ? " (more: search)" : ""
+  tools.some((tool) => tool.pinned) && tools.some((tool) => !tool.pinned) ? " (ещё: search)" : ""
 
 // Everything inside a namespace sits one level under it, with the description's further lines continuing under the
 // first.
@@ -154,11 +154,11 @@ function other(
     shown.push({ name: tool.name, text })
   }
   return [
-    { _tag: "other", text: "Other tools (look up the signature with `search(...)` before calling):" },
+    { _tag: "other", text: "Другие инструменты (посмотрите сигнатуру через `search(...)` перед вызовом):" },
     ...shown.toSorted(byName).map((line): Block => ({ _tag: "unlisted", path: [line.name], text: line.text })),
     ...(shown.length === unpinned.length
       ? []
-      : [{ _tag: "more" as const, text: "More tools aren't listed here: find them with `search(...)`." }]),
+      : [{ _tag: "more" as const, text: "Дополнительные инструменты здесь не перечислены: найдите их через `search(...)`." }]),
   ]
 }
 

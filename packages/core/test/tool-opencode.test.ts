@@ -310,10 +310,10 @@ it.effect("adapts the worktree session_move hint to execute, direct tools, or ne
         .pipe(Effect.map((event) => event.system.map((part) => part.text)))
 
     expect(yield* trigger({ execute: { description: "execute", input: {} } })).toEqual([
-      "When you create a worktree outside the current working directory and intend to use it as your primary working directory, consider using `execute` to call `tools.opencode.session.move` and make the worktree the session's working directory.",
+      "Когда вы создаёте worktree вне текущего рабочего каталога и собираетесь использовать его как основной рабочий каталог, рассмотрите вызов `execute` с `tools.opencode.session.move`, чтобы сделать worktree рабочим каталогом сессии.",
     ])
     expect(yield* trigger({ opencode_session_move: { description: "move", input: {} } })).toEqual([
-      "When you create a worktree outside the current working directory and intend to use it as your primary working directory, consider calling `opencode_session_move` to make the worktree the session's working directory.",
+      "Когда вы создаёте worktree вне текущего рабочего каталога и собираетесь использовать его как основной рабочий каталог, рассмотрите вызов `opencode_session_move`, чтобы сделать worktree рабочим каталогом сессии.",
     ])
     expect(yield* trigger({ read: { description: "read", input: {} } })).toEqual([])
   }),

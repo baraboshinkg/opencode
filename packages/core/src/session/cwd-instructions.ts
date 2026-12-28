@@ -43,7 +43,7 @@ const source = (read: Effect.Effect<Value | Instructions.Unavailable | Instructi
     render: {
       initial: render,
       changed: (_previous, current) => render(current),
-      removed: () => "The previous working directory instructions no longer apply.",
+      removed: () => "Прежние инструкции рабочего каталога больше не применяются.",
     },
   })
 

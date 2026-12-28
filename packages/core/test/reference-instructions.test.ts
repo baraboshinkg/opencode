@@ -90,19 +90,19 @@ describe("ReferenceInstructions", () => {
       references = [reference("docs", "Use for API documentation"), reference("examples", "Use for examples")]
       expect((yield* readUpdate(yield* instructions.load(), initialized)).text).toBe(
         [
-          "New project references are available in addition to those previously listed:",
+          "Доступны новые ссылки проекта в дополнение к ранее перечисленным:",
           "  <reference>",
           "    <name>examples</name>",
           "    <path>/examples</path>",
           "    <description>Use for examples</description>",
           "  </reference>",
-          "The following project references have changed. Each entry replaces the previously listed reference with the same name:",
+          "Следующие ссылки проекта изменились. Каждая запись заменяет ранее перечисленную ссылку с тем же именем:",
           "  <reference>",
           "    <name>docs</name>",
           "    <path>/docs</path>",
           "    <description>Use for API documentation</description>",
           "  </reference>",
-          "The following project references are no longer available and must not be used: legacy.",
+          "Следующие ссылки проекта больше недоступны, их нельзя использовать: legacy.",
         ].join("\n"),
       )
     }).pipe(

@@ -40,9 +40,9 @@ const URL_TYPES: Record<string, string> = {
 }
 
 export const description = [
-  "Generates a video from a prompt, optionally starting or ending on given images and guided by reference images, videos or audio.",
-  "Only call this when the user asks for a video: videos are slow and expensive.",
-  "It runs in the background, and you are notified with every saved file when it finishes. Never poll, sleep, or check for the file while you wait.",
+  "Создаёт видео по запросу, при необходимости начиная или заканчивая заданными изображениями и с референсами изображений, видео или аудио.",
+  "Вызывайте только когда пользователь просит видео: видео медленное и дорогое.",
+  "Он работает в фоне, и вам сообщают о каждом сохранённом файле по завершении. Никогда не опрашивайте, не ждите по таймеру и не проверяйте файл во время ожидания.",
 ].join("\n")
 
 const source = Schema.String.check(Schema.isMinLength(1))
@@ -50,38 +50,38 @@ const source = Schema.String.check(Schema.isMinLength(1))
 export const Input = Schema.Struct({
   prompt: Schema.String.check(Schema.isMinLength(1)).annotate({
     description:
-      "What happens in the video. Describe the subject, action, camera movement, style and, when sound is on, any dialogue or sound.",
+      "Что происходит в видео. Опишите предмет, действие, движение камеры, стиль и, если звук включён, любую речь или звук.",
   }),
   start: Schema.optionalKey(source).annotate({
     description:
-      "Image the video starts on exactly. A local file path (relative to the session directory or absolute) or an http(s) URL.",
+      "Изображение, с которого точно начинается видео. Локальный путь к файлу (относительно каталога сессии или абсолютный) либо http(s) URL.",
   }),
   end: Schema.optionalKey(source).annotate({
-    description: "Image the video ends on exactly. A local file path or an http(s) URL.",
+    description: "Изображение, на котором точно заканчивается видео. Локальный путь к файлу или http(s) URL.",
   }),
   references: Schema.optionalKey(Schema.Array(source).check(Schema.isMinLength(1))).annotate({
     description:
-      "Images, videos or audio that guide the subject, style, motion or voice without being shown as-is. Local file paths or http(s) URLs.",
+      "Изображения, видео или аудио, задающие предмет, стиль, движение или голос без показа как есть. Локальные пути к файлам или http(s) URL.",
   }),
   duration: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))).annotate({
-    description: "Length in seconds.",
+    description: "Длительность в секундах.",
   }),
   aspect: Schema.optionalKey(Schema.String).annotate({
-    description: 'Aspect ratio as "width:height", such as "16:9" or "9:16", or "auto" to follow the start image.',
+    description: 'Соотношение сторон в виде "ширина:высота", например "16:9" или "9:16", либо "auto", чтобы следовать начальному изображению.',
   }),
   resolution: Schema.optionalKey(Schema.String).annotate({
-    description: 'Output resolution, such as "480p", "720p", "1080p" or "4k".',
+    description: 'Разрешение вывода, например "480p", "720p", "1080p" или "4k".',
   }),
   sound: Schema.optionalKey(Schema.Boolean).annotate({
-    description: "Whether the video has generated sound. Unset uses the model's default.",
+    description: "Есть ли у видео сгенерированный звук. Если не задано, используется значение модели по умолчанию.",
   }),
   model: Schema.optionalKey(Schema.String).annotate({
     description:
-      'NEVER set this unless the user explicitly asks for a particular video model or variant. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant. Do not guess the ID: look it up with the models tool using type: "video", filtering to your own provider first.',
+      'НИКОГДА не задавайте это, если пользователь явно не просит конкретную модель видео или вариант. Значение записывается как "providerID/modelID" или "providerID/modelID#variant", чтобы включить вариант. Не угадывайте ID: найдите модель инструментом models с type: "video", отфильтровав сначала по своему провайдеру.',
   }),
   path: Schema.optionalKey(Schema.String).annotate({
     description:
-      "Where to save the video, relative to the session directory or absolute, usually ending in .mp4. An existing file is overwritten. Further videos from the same job go next to it with -1, -2, … before the extension. Defaults to a new file in the session's temp folder.",
+      "Куда сохранить видео: относительно каталога сессии или абсолютный путь, обычно с окончанием .mp4. Существующий файл перезаписывается. Следующие видео той же задачи сохраняются рядом с суффиксами -1, -2, … перед расширением. По умолчанию создаётся новый файл во временном каталоге сессии.",
   }),
 })
 
@@ -167,11 +167,11 @@ export const track = Effect.fnUntraced(function* (input: {
       }),
     )
     return files.length === 1
-      ? `Video request finished. Saved video: ${files[0]}.`
-      : `Video request finished. Saved ${files.length} videos: ${files.join(", ")}.`
+      ? `Запрос видео завершён. Сохранено видео: ${files[0]}.`
+      : `Запрос видео завершён. Сохранено ${files.length} видео: ${files.join(", ")}.`
   }).pipe(
     // The job keeps this text, so a restart can still deliver the outcome.
-    Effect.mapError((error) => new Error(`Video request failed for ${input.path}: ${error.message}`)),
+    Effect.mapError((error) => new Error(`Запрос видео для ${input.path} завершился ошибкой: ${error.message}`)),
   )
   yield* input.jobs.start({
     id: input.videoID,
@@ -220,8 +220,8 @@ export const track = Effect.fnUntraced(function* (input: {
           info.status === "completed"
             ? (info.output ?? "")
             : info.status === "error"
-              ? (info.error ?? `Video request failed for ${input.path}.`)
-              : `Video request for ${input.path} was cancelled.`,
+              ? (info.error ?? `Запрос видео для ${input.path} завершился ошибкой.`)
+              : `Запрос видео для ${input.path} отменён.`,
       }),
       metadata: { source: name, jobID: input.videoID, state: info.status, path: input.path },
     })
@@ -461,9 +461,9 @@ export const Plugin = {
               return {
                 output: [
                   // The model is named only when the tool picked it.
-                  `Video job ${id} started in the background${input.model ? "" : ` with ${ref}`}. It will be saved to ${file}; if the model returns more than one video, the others are saved next to it with -1, -2, … added to the name.`,
-                  "You will be notified automatically when it finishes or fails. Videos usually take a few minutes.",
-                  "DO NOT sleep, poll, check whether the file exists, or request the same video again while it runs.",
+                  `Задача видео ${id} запущена в фоне${input.model ? "" : ` с ${ref}`}. Оно будет сохранено в ${file}; если модель вернёт несколько видео, остальные сохранятся рядом с суффиксами -1, -2, … в имени.`,
+                  "Вам автоматически сообщат, когда задача завершится или завершится ошибкой. Видео обычно занимает несколько минут.",
+                  "НЕ спите, не опрашивайте, не проверяйте существование файла и не запрашивайте то же видео повторно, пока задача выполняется.",
                   startedHint(waitOffered(flags)),
                 ].join("\n"),
                 metadata: { path: file, model: ref, jobID: id },

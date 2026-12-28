@@ -115,7 +115,9 @@ describe("execute timeout and background", () => {
       })
       expect(() => Schema.decodeUnknownSync(CodeModeTool.FullInput)({ code: "1", timeout: 0 })).toThrow()
       expect(() => Schema.decodeUnknownSync(CodeModeTool.FullInput)({ code: "1", timeout: 1.5 })).toThrow()
-      expect(tool(true).description).toContain("Don't poll, sleep, or run it again.")
+      expect(tool(true).description).toContain(
+        "Не опрашивайте, не ждите по таймеру и не запускайте сценарий снова.",
+      )
     }),
   )
 
@@ -232,7 +234,7 @@ describe("execute timeout and background", () => {
         status: "error",
         error: {
           message:
-            "The server is restarting, so this Code Mode script was not started. Run it again after the restart.",
+            "Сервер перезапускается, поэтому этот сценарий Code Mode не был запущен. Запустите его снова после перезапуска.",
         },
       })
       expect(yield* h.jobs.pendingBackground).toEqual([])

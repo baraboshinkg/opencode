@@ -205,7 +205,7 @@ describe("ReadTool", () => {
 
       const direct = yield* toolDefinitions(registry)
       expect(direct.map((tool) => tool.name)).toEqual(["read", "execute"])
-      expect(direct[0]?.description).toContain("Each text line is prefixed by its 1-based line number")
+      expect(direct[0]?.description).toContain("Каждая строка текста предваряется её номером (нумерация с 1)")
       expect(
         (yield* toolDefinitions(registry, [{ action: "read", resource: "*", effect: "deny" }])).map(
           (tool) => tool.name,
@@ -239,11 +239,11 @@ describe("ReadTool", () => {
         signature: expect.not.stringContaining("lineCount"),
       })
       expect(inCodeMode.codeModeCatalog?.tools[0]?.description).toBe(
-        "Read a file or directory: text, images, and PDFs. An image or PDF is attached to the execute result even if the program doesn't return it. A call returns one page, at most 2000 lines or 50 KB, and `next` is where the following page starts. Use `Bun.file` to read files without these limits.",
+        "Читает файл или каталог: текст, изображения и PDF. Изображение или PDF прикрепляется к результату execute, даже если программа его не возвращает. Один вызов возвращает одну страницу: не более 2000 строк или 50 КБ; `next` указывает начало следующей страницы. Используйте `Bun.file`, чтобы читать файлы без этих ограничений.",
       )
       const demoted = yield* registry.snapshot(undefined, { tools: { direct: new Set(["read"]) } })
       expect(demoted.definitions.map((tool) => tool.name)).toEqual(["read", "execute"])
-      expect(demoted.definitions[0]?.description).toContain("Each text line is prefixed by its 1-based line number")
+      expect(demoted.definitions[0]?.description).toContain("Каждая строка текста предваряется её номером (нумерация с 1)")
     }),
   )
 

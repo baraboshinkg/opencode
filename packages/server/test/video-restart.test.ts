@@ -139,7 +139,7 @@ it.live("resumes a running video job in ServerProcess.start with the route servi
       {
         type: "synthetic",
         payload: {
-          text: `<background-result kind="video" id="${seeded.videoID}" state="completed">\nVideo request finished. Saved video: ${file}.\n</background-result>`,
+          text: `<background-result kind="video" id="${seeded.videoID}" state="completed">\nЗапрос видео завершён. Сохранено видео: ${file}.\n</background-result>`,
         },
       },
     ])

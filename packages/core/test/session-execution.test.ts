@@ -544,7 +544,7 @@ describe("SessionExecution lifecycle", () => {
       expect(continued.map((event) => event.data).toSorted((a, b) => a.sessionID.localeCompare(b.sessionID))).toEqual(
         [first, second].map((sessionID) => ({
           sessionID,
-          text: "The server restarted while you were working. Continue from where you left off without repeating completed work.",
+          text: "Сервер перезапустился, пока вы работали. Продолжите с места остановки, не повторяя уже выполненную работу.",
           description: "Continuing after restart",
           metadata: { notice: "restart" },
         })),
@@ -1204,7 +1204,7 @@ describe("SessionRestart background recovery", () => {
       expect(drained).toEqual([])
       expect(yield* shellCallState(store, worker)).toMatchObject({
         status: "error",
-        error: { type: "aborted", message: "Interrupted by server restart." },
+        error: { type: "aborted", message: "Выполнение прервано перезапуском сервера." },
       })
       expect(Option.isNone(yield* snapshots.read(runID))).toBe(true)
       expect(yield* store.listSuspended()).toEqual([])
@@ -1424,7 +1424,7 @@ describe("SessionRestart background recovery", () => {
       const inbox = yield* SessionInbox.list(database.db, sessionID)
       expect(inbox.map((item) => (item.type === "synthetic" ? item.payload.text : undefined)).toSorted()).toEqual([
         '<background-result kind="image" id="image_done" state="completed">\nImage request finished. Saved image: /tmp/done.png (test/painter).\n</background-result>',
-        '<background-result kind="image" id="image_running" state="cancelled">\nImage request for /tmp/running.png was cancelled because the server restarted.\n</background-result>',
+        '<background-result kind="image" id="image_running" state="cancelled">\nЗапрос изображения для /tmp/running.png был отменён из-за перезапуска сервера.\n</background-result>',
       ])
       expect(yield* restarted.pendingBackground).toEqual([])
     }),
@@ -1481,7 +1481,7 @@ describe("SessionRestart background recovery", () => {
         Effect.timeout("10 seconds"),
       )
       expect(texts).toEqual([
-        `<background-result kind="video" id="${videoID}" state="completed">\nVideo request finished. Saved video: /tmp/running.mp4.\n</background-result>`,
+        `<background-result kind="video" id="${videoID}" state="completed">\nЗапрос видео завершён. Сохранено видео: /tmp/running.mp4.\n</background-result>`,
       ])
       expect(waited).toEqual([videoID])
       expect((yield* files.read("/tmp/running.mp4")).bytes).toEqual(Uint8Array.of(1, 2, 3))
@@ -1513,7 +1513,7 @@ describe("SessionRestart background recovery", () => {
         Effect.map((inbox) => inbox.flatMap((item) => (item.type === "synthetic" ? [item.payload.text] : []))),
       )
       expect(texts).toEqual([
-        `<background-result kind="video" id="${videoID}" state="cancelled">\nVideo request for /tmp/unavailable.mp4 couldn't be saved after the server restarted: an unexpected recovery error.\n</background-result>`,
+        `<background-result kind="video" id="${videoID}" state="cancelled">\nЗапрос видео для /tmp/unavailable.mp4 не удалось сохранить после перезапуска сервера: непредвиденная ошибка восстановления.\n</background-result>`,
       ])
       expect(yield* restarted.pendingBackground).toEqual([])
     }),
@@ -1616,7 +1616,7 @@ describe("SessionRestart background recovery", () => {
         Effect.timeout("10 seconds"),
       )
       expect(texts).toEqual([
-        `<background-result kind="video" id="${videoID}" state="completed">\nVideo request finished. Saved 2 videos: /work/out.mp4, /work/out-1.mp4.\n</background-result>`,
+        `<background-result kind="video" id="${videoID}" state="completed">\nЗапрос видео завершён. Сохранено 2 видео: /work/out.mp4, /work/out-1.mp4.\n</background-result>`,
       ])
       expect((yield* remoteEnvironment.files.read("/work/out.mp4")).bytes).toEqual(Uint8Array.of(1, 0))
       expect((yield* remoteEnvironment.files.read("/work/out-1.mp4")).bytes).toEqual(Uint8Array.of(1, 1))
@@ -1732,7 +1732,7 @@ describe("SessionRestart background recovery", () => {
       const execution = Context.get(context, SessionExecution.Service)
       yield* Context.get(context, SessionRestart.Service).resumeSuspendedSessions
       expect(yield* Deferred.await(observed)).toEqual([
-        "The server restarted while you were working. Continue from where you left off without repeating completed work.",
+        "Сервер перезапустился, пока вы работали. Продолжите с места остановки, не повторяя уже выполненную работу.",
         expect.stringContaining("Command cancelled because the server restarted"),
       ])
       yield* execution.awaitIdle(parent)
@@ -1854,7 +1854,7 @@ describe("SessionRestart background recovery", () => {
               expect(yield* Deferred.await(observed)).toEqual({
                 attempts: 2,
                 notices: [
-                  expect.stringContaining("The server restarted while you were working"),
+                  expect.stringContaining("Сервер перезапустился, пока вы работали"),
                   expect.stringContaining("Command cancelled because the server restarted"),
                 ],
               })
@@ -2392,7 +2392,7 @@ describe("SessionRestart background recovery", () => {
       expect(yield* SessionInbox.list(database.db, parent)).toMatchObject([
         {
           payload: {
-            text: expect.stringContaining("will not be resumed automatically"),
+            text: expect.stringContaining("не будет возобновлено автоматически"),
             metadata: { source: "subagent", childID: child, state: "error" },
           },
         },

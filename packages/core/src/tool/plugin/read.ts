@@ -17,12 +17,12 @@ import { Environment } from "../../environment/index.js"
 
 export const name = "read"
 const LocationInput = Schema.Struct({
-  path: Schema.String.annotate({ description: "File or directory to read" }),
+  path: Schema.String.annotate({ description: "Файл или каталог для чтения" }),
   offset: ReadToolFileSystem.PageInput.fields.offset.annotate({
-    description: "The line or directory entry to start reading from (1-based)",
+    description: "Строка или запись каталога, с которой начать чтение (нумерация с 1)",
   }),
   limit: ReadToolFileSystem.PageInput.fields.limit.annotate({
-    description: "The maximum number of lines or directory entries to read (defaults to and capped at 2000)",
+    description: "Максимальное число строк или записей каталога для чтения (по умолчанию и не более 2000)",
   }),
 })
 export const Input = LocationInput
@@ -31,15 +31,15 @@ type Missing = { input: string; requested: FileAccess.Target; context: FileAcces
 const description = (codemode: boolean) =>
   codemode
     ? [
-        "Read a file or directory: text, images, and PDFs.",
-        "An image or PDF is attached to the execute result even if the program doesn't return it.",
-        `A call returns one page, at most ${ReadToolFileSystem.MAX_READ_LINES} lines or ${ReadToolFileSystem.MAX_READ_BYTES / 1024} KB, and \`next\` is where the following page starts.`,
-        "Use `Bun.file` to read files without these limits.",
+        "Читает файл или каталог: текст, изображения и PDF.",
+        "Изображение или PDF прикрепляется к результату execute, даже если программа его не возвращает.",
+        `Один вызов возвращает одну страницу: не более ${ReadToolFileSystem.MAX_READ_LINES} строк или ${ReadToolFileSystem.MAX_READ_BYTES / 1024} КБ; \`next\` указывает начало следующей страницы.`,
+        "Используйте `Bun.file`, чтобы читать файлы без этих ограничений.",
       ].join(" ")
     : [
-        "Read the contents of a file or directory. Supports text files, images, and PDFs.",
-        "Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line.",
-        "Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
+        "Читает содержимое файла или каталога. Поддерживает текстовые файлы, изображения и PDF.",
+        "Каждая строка текста предваряется её номером (нумерация с 1) в виде <line>: <content>. Префикс служит для ориентира и не является частью содержимого файла. Записи каталога возвращаются по одной на строку.",
+        "Используйте offset и limit для чтения больших файлов или каталогов частями. Предпочитайте одно большое чтение множеству маленьких фрагментов, а для поиска конкретного содержимого в больших файлах используйте grep.",
       ].join(" ")
 
 export const Plugin = {

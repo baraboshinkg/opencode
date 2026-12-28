@@ -42,19 +42,19 @@ export const CODEMODE_MAX_TIMEOUT_MS = 2 * 60 * 60 * 1_000
 const INTERRUPT_WAIT = "500 millis"
 
 const BACKGROUND_INSTRUCTION =
-  "You will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes."
+  "Вам автоматически сообщат, когда команда завершится. Уведомление будет содержать вывод команды. Если пользователь явно не попросил иного, НЕ опрашивайте завершение, даже если итоговый результат нужен для продолжения. Повторные ожидания и чтение или поиск в файле вывода — это опрос, а не полезная работа. Можно прочитать текущий вывод, если он позволяет сделать полезную работу сейчас, но не проверяйте его повторно в ожидании завершения команды. Продолжайте работу, не зависящую от результата. Если больше нечего делать, завершите ответ; работа будет возобновлена автоматически после завершения команды."
 
-/** What a backgrounded command's result tells the model, once `wait` can block on it. */
+/** Что результат фоновой команды сообщает модели, когда `wait` может блокироваться на ней. */
 export const backgroundInstruction = (wait: boolean) =>
   wait
-    ? "You will be notified when the command finishes, with its output. Keep working on anything that doesn't depend on it, and call `wait` when you have nothing else to do. Don't poll, sleep, or re-read its output while waiting."
+    ? "Вам сообщат, когда команда завершится, вместе с её выводом. Продолжайте работу, не зависящую от неё, и вызовите `wait`, когда вам больше нечего делать. Не опрашивайте, не ждите по таймеру и не перечитывайте её вывод во время ожидания."
     : BACKGROUND_INSTRUCTION
 
-/** The `background` input's description, which points at `wait` once it is offered. */
+/** Описание параметра `background`, которое указывает на `wait`, когда он доступен. */
 export const backgroundParameter = (wait: boolean) =>
   wait
-    ? "Run the command in the background and return immediately (useful for dev servers and long-running builds). You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes; call `wait` if you need the result before continuing. Don't poll for completion."
-    : "Run the command in the background and return immediately (useful for dev servers and long-running builds). You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes. DO NOT poll for completion."
+    ? "Запускает команду в фоне и сразу возвращает управление (полезно для dev-серверов и долгих сборок). При использовании этого параметра не нужно добавлять '&' в конец команды. Вам сообщат о завершении; вызовите `wait`, если нужен результат до продолжения. Не опрашивайте завершение."
+    : "Запускает команду в фоне и сразу возвращает управление (полезно для dev-серверов и долгих сборок). При использовании этого параметра не нужно добавлять '&' в конец команды. Вам сообщат о завершении. НЕ опрашивайте завершение."
 const OS =
   process.platform === "darwin"
     ? "macOS"
@@ -65,25 +65,25 @@ const OS =
         : process.platform
 const description = (shell?: string, codeMode = false, codeModeTimeout = false, persistent = false) =>
   [
-    "Execute a shell command and return its output.",
-    ...(shell ? [`Commands run on ${OS} using ${shell}.`] : []),
-    "Quote file paths containing spaces or special characters.",
-    "Prefer dedicated tools over shell commands when possible.",
-    "When output is large, the full result is saved to a file and a truncated preview is returned.",
-    "Rely on automatic truncation unless filtering the output is more useful.",
+    "Выполняет команду оболочки и возвращает её вывод.",
+    ...(shell ? [`Команды выполняются на ${OS} с помощью ${shell}.`] : []),
+    "Заключайте в кавычки пути к файлам, содержащие пробелы или специальные символы.",
+    "Когда возможно, предпочитайте специализированные инструменты командам оболочки.",
+    "При большом выводе полный результат сохраняется в файл, а возвращается усечённое превью.",
+    "Рассчитывайте на автоматическое усечение, если фильтрация вывода не полезнее.",
     // Code Mode has no background parameter, and no timeout without codemode_shell_timeout.
     ...(codeMode
       ? [
           codeModeTimeout
-            ? "A command still running after its timeout is stopped and the call throws."
-            : "Commands run until they exit.",
+            ? "Команда, всё ещё работающая после тайм-аута, останавливается, и вызов завершается ошибкой."
+            : "Команды выполняются до завершения.",
         ]
       : [
-          "Commands still running after their timeout move to the background.",
-          "Background commands return immediately, and you will be notified when they complete.",
+          "Команды, всё ещё работающие после тайм-аута, переносятся в фон.",
+          "Фоновые команды возвращают управление сразу, а вам сообщат об их завершении.",
         ]),
     ...(persistent ? [ShellPersistent.wording.cleanup] : []),
-    "The current session ID is available in the OPENCODE_SESSION_ID environment variable.",
+    "ID текущей сессии доступен в переменной окружения OPENCODE_SESSION_ID.",
   ].join(" ")
 
 const withPersistent = <Fields extends Schema.Struct.Fields>(base: Schema.Struct<Fields>) =>
@@ -91,13 +91,13 @@ const withPersistent = <Fields extends Schema.Struct.Fields>(base: Schema.Struct
 
 const input = (wait: boolean, persistent = false) => {
   const base = Schema.Struct({
-    command: Schema.String.annotate({ description: "Shell command string to execute" }),
+    command: Schema.String.annotate({ description: "Строка команды оболочки для выполнения" }),
     workdir: Schema.optionalKey(Schema.String).annotate({
       description:
-        "Working directory to execute the command in. Defaults to the current working directory. When possible, avoid changing directories in the command and set the working directory here instead.",
+        "Рабочий каталог для выполнения команды. По умолчанию текущий рабочий каталог. Когда возможно, избегайте смены каталога внутри команды и задавайте рабочий каталог здесь.",
     }),
     timeout: Schema.optionalKey(NonNegativeInt).annotate({
-      description: `Optional timeout in milliseconds. The foreground wait defaults to ${DEFAULT_TIMEOUT_MS} and is capped at ${MAX_TIMEOUT_MS} (10 minutes). After that, the command moves to the background and you will be notified when it finishes. With background: true, an explicit timeout stops the command.`,
+      description: `Необязательный тайм-аут в миллисекундах. Ожидание в переднем плане по умолчанию ${DEFAULT_TIMEOUT_MS} и ограничено ${MAX_TIMEOUT_MS} (10 минут). После этого команда переносится в фон, и вам сообщат о её завершении. При background: true явный тайм-аут останавливает команду.`,
     }),
     background: Schema.optionalKey(Schema.Boolean).annotate({ description: backgroundParameter(wait) }),
   })
@@ -111,7 +111,7 @@ const CodeModeInput = Schema.Struct(Struct.omit(Input.fields, ["timeout", "backg
 const CodeModeTimeoutInput = Schema.Struct({
   ...CodeModeInput.fields,
   timeout: Schema.optionalKey(NonNegativeInt).annotate({
-    description: `Stops the command and throws after this many milliseconds (default ${CODEMODE_TIMEOUT_MS}, max ${CODEMODE_MAX_TIMEOUT_MS}).`,
+    description: `Останавливает команду и выбрасывает ошибку через указанное число миллисекунд (по умолчанию ${CODEMODE_TIMEOUT_MS}, максимум ${CODEMODE_MAX_TIMEOUT_MS}).`,
   }),
 })
 
@@ -124,28 +124,28 @@ type StartInput = typeof Input.Type & ShellPersistent.Marker
 const StructuredOutput = Schema.Struct({
   shellID: Schema.optionalKey(Schema.String).annotate({
     description:
-      "Present only while the command is still running in the background. You will be notified when it exits. A result without shellID is final.",
+      "Присутствует только пока команда всё ещё работает в фоне. Вам сообщат, когда она завершится. Результат без shellID окончательный.",
   }),
   exitCode: Schema.NullOr(Schema.Number).annotate({
     description:
-      "The exit code once the command has exited: 0 means success. null while it is still running, or when a signal ended it.",
+      "Код выхода после завершения команды: 0 означает успех. null, пока она выполняется или если её завершил сигнал.",
   }),
-  signal: Schema.optionalKey(Schema.String).annotate({ description: "The signal that ended the command, if any" }),
+  signal: Schema.optionalKey(Schema.String).annotate({ description: "Сигнал, завершивший команду, если он был" }),
   killed: Schema.optionalKey(Schema.String).annotate({
     description:
-      "Why the command ended without an exit code, when the reason is known: the machine's worker restarted or lost the process, or the local process daemon stopped",
+      "Почему команда завершилась без кода выхода, когда причина известна: worker машины перезапустился или потерял процесс, либо локальный демон процессов остановился",
   }),
   truncated: Schema.Boolean,
   fullOutputPath: Schema.optionalKey(Schema.String).annotate({
-    description: "File with the full output, when output was truncated or the command is running in the background",
+    description: "Файл с полным выводом, если вывод усечён или команда работает в фоне",
   }),
   pid: Schema.optionalKey(NonNegativeInt).annotate({
-    description: "Process ID while the command is running in the background",
+    description: "ID процесса, пока команда работает в фоне",
   }),
-  wallTimeSeconds: Schema.Number.annotate({ description: "Seconds since the command started" }),
+  wallTimeSeconds: Schema.Number.annotate({ description: "Секунды с момента запуска команды" }),
   output: Schema.String.annotate({
     description:
-      "Combined stdout and stderr as one string; there are no separate stdout or stderr fields. While shellID is present it is a notice instead, and the full output streams to fullOutputPath.",
+      "Объединённый stdout и stderr одной строкой; отдельных полей stdout и stderr нет. Пока присутствует shellID, это уведомление, а полный вывод пишется в fullOutputPath.",
   }),
 })
 
@@ -153,10 +153,10 @@ const StructuredOutput = Schema.Struct({
 const CodeModeOutput = Schema.Struct({
   ...Struct.omit(StructuredOutput.fields, ["shellID", "pid"]),
   fullOutputPath: Schema.optionalKey(Schema.String).annotate({
-    description: "File with the full output, when output was truncated",
+    description: "Файл с полным выводом, если вывод усечён",
   }),
   output: Schema.String.annotate({
-    description: "Combined stdout and stderr as one string; there are no separate stdout or stderr fields.",
+    description: "Объединённый stdout и stderr одной строкой; отдельных полей stdout и stderr нет.",
   }),
 })
 

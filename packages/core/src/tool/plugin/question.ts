@@ -10,20 +10,20 @@ import { Question } from "@opencode/schema/question"
 
 export const name = "question"
 
-export const description = `Use this tool when you genuinely need a decision or clarification from the user, whether before starting, while working, or at the end of a turn. This allows you to:
-1. Gather user preferences or requirements
-2. Clarify ambiguous instructions
-3. Get decisions on implementation or plan choices
-4. Offer choices to the user about what direction or next step to take.
+export const description = `Используйте этот инструмент, когда вам действительно нужно решение или уточнение от пользователя: перед началом работы, во время неё или в конце хода. Это позволяет:
+1. Собрать предпочтения или требования пользователя
+2. Уточнить неоднозначные инструкции
+3. Получить решения по выбору реализации или плана
+4. Предложить пользователю варианты направления или следующего шага.
 
-Usage notes:
-- Only ask when the answer cannot be resolved from the codebase or context
-- A "Type your own answer" option is added automatically; don't include a separate option for free form answers
-- Set \`multiple: true\` to allow selecting more than one option
-- If you recommend a specific option, make that the first option in the list and add "(Recommended)" at the end of the label`
+Примечания по использованию:
+- Спрашивайте только когда ответ нельзя получить из кодовой базы или контекста
+- Вариант «Ввести свой ответ» добавляется автоматически; не включайте отдельный вариант для свободного ответа
+- Установите \`multiple: true\`, чтобы разрешить выбор нескольких вариантов
+- Если рекомендуете конкретный вариант, поставьте его первым в списке и добавьте «(Рекомендуется)» в конец подписи`
 
 export const Input = Schema.Struct({
-  questions: Schema.Array(Question.Prompt).check(Schema.isNonEmpty()).annotate({ description: "Questions to ask" }),
+  questions: Schema.Array(Question.Prompt).check(Schema.isNonEmpty()).annotate({ description: "Вопросы для пользователя" }),
 })
 
 export const Output = Schema.Struct({

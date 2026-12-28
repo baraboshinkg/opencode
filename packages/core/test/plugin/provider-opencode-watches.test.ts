@@ -638,7 +638,7 @@ describe("OpencodePlugin event watches", () => {
         const session = yield* host.session.create({})
         yield* waitUntil(Effect.sync(() => console.state.opens === 1))
         for (const index of [1, 2, 3, 4, 5, 6]) yield* deliver(console, watchEvent(session.id, `evt_${index}`))
-        const paused = "Further updates won't wake this session until the user's next prompt."
+        const paused = "Дальнейшие обновления не разбудят эту сессию до следующего сообщения пользователя."
         expect(wakes.map((wake) => wake.text.includes(paused))).toEqual([false, false, false, false, true, true])
       }),
     ),

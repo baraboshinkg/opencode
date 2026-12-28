@@ -160,13 +160,13 @@ test("with full_codemode, raw-text models set execute's timeout and background o
 test("with full_codemode, execute names Bun's file APIs instead of ruling out filesystem access", () => {
   const description = createCodeMode(new Map(), allowAll, codeModeServices(process.cwd())).description
   expect(description).toContain(
-    "`fetch` does HTTP; `Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`. No imports or timers (no `setTimeout` or sleep). All other external access is via `tools`.",
+    "`fetch` выполняет HTTP-запросы; `Bun.file`, `Bun.write` и `Bun.Glob` заменяют `fs` из Node. Импорты и таймеры запрещены (нет `setTimeout` и ожидания). Любой другой внешний доступ — только через `tools`.",
   )
-  expect(description).not.toContain("direct filesystem access")
+  expect(description).not.toContain("прямой доступ к файловой системе")
   expect(description.split("\n")[0]).toBe(
-    "Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls and HTTP requests, and compose results.",
+    "Запускайте JavaScript в изолированной среде Code Mode для работы с файлами и данными, сценариев вызовов инструментов и HTTP-запросов и объединения результатов.",
   )
-  expect(description).not.toContain("variables stay in the REPL")
+  expect(description).not.toContain("переменные остаются в REPL.")
 
   const longest = CodeModeTool.create({
     inventory: { tools: new Map() },
@@ -175,8 +175,8 @@ test("with full_codemode, execute names Bun's file APIs instead of ruling out fi
     permission: allowAll,
     services: codeModeServices(process.cwd()),
   }).description
-  expect(longest).toContain("Persistent REPL")
-  expect(longest).toContain("Returned values and logs enter conversation context; variables stay in the REPL.")
+  expect(longest).toContain("Постоянный REPL")
+  expect(longest).toContain("Возвращённые значения и логи попадают в контекст разговора; переменные остаются в REPL.")
   // Keep the full input-block example within the default MCP client description budget.
   expect(longest.length).toBeLessThanOrEqual(4096)
 })

@@ -12,7 +12,7 @@ import { Machines } from "./machines.js"
 const Entry = Schema.Struct({ name: Schema.String, availability: Schema.Literals(["usable", "needs-you"]) })
 type Entry = typeof Entry.Type
 
-const NEEDS_YOU = "can't be used until someone acts on that machine or this server"
+const NEEDS_YOU = "нельзя использовать, пока кто-то не выполнит действие на той машине или на этом сервере"
 
 const named = (entries: ReadonlyArray<Entry>, availability: Entry["availability"]) =>
   entries.filter((entry) => entry.availability === availability).map((entry) => entry.name)
@@ -24,14 +24,14 @@ const render = (entries: ReadonlyArray<Entry>) => {
     ...(usable.length === 0
       ? []
       : [
-          `Other machines are available: ${usable.join(", ")}.`,
-          `Name one in a path, as in ${usable[0]}:/work/file, for the read, write, edit and patch tools, and as the shell tool's workdir to run a command there. Only these listed machines can be named in paths; use the shell tool (such as ssh) for any other host. A machine path is absolute or starts with ~/ for that machine's home. grep and glob cannot search another machine; run a search command there with the shell tool instead. A machine may be offline; the tool says so when it is.`,
+          `Другие машины доступны: ${usable.join(", ")}.`,
+          `Укажите её в пути, например ${usable[0]}:/work/file, для инструментов read, write, edit и patch, а также как workdir инструмента shell, чтобы выполнить команду там. Только перечисленные машины можно указывать в путях; для любого другого хоста используйте инструмент shell (например, ssh). Путь машины абсолютный или начинается с ~/ для домашнего каталога той машины. grep и glob не могут искать на другой машине; вместо этого запустите поиск командой через инструмент shell. Машина может быть офлайн; инструмент сообщит об этом.`,
         ]),
-    ...(blocked.length === 0 ? [] : [`These machines ${NEEDS_YOU}: ${blocked.join(", ")}.`]),
+    ...(blocked.length === 0 ? [] : [`Эти машины ${NEEDS_YOU}: ${blocked.join(", ")}.`]),
   ].join("\n")
 }
 
-const REPLACED = "The available machines have changed. This list supersedes the previous available machines list."
+const REPLACED = "Доступные машины изменились. Этот список заменяет предыдущий список доступных машин."
 
 const delta = Instructions.listUpdate<Entry>({
   key: (entry) => entry.name,
@@ -41,10 +41,10 @@ const delta = Instructions.listUpdate<Entry>({
   render,
   text: {
     replaced: REPLACED,
-    added: "New machines are available in addition to those previously listed:",
+    added: "Доступны новые машины в дополнение к ранее перечисленным:",
     changed:
-      "The following machines have changed. Each entry replaces the previously listed machine with the same name:",
-    removed: (names) => `The following machines are no longer available and must not be used: ${names}.`,
+      "Следующие машины изменились. Каждая запись заменяет ранее перечисленную машину с тем же именем:",
+    removed: (names) => `Следующие машины больше недоступны, их нельзя использовать: ${names}.`,
   },
 })
 
@@ -93,7 +93,7 @@ const layer = Layer.effect(
           render: {
             initial: render,
             changed: update,
-            removed: () => "Other machines are no longer available. Do not use any previously listed machine.",
+            removed: () => "Другие машины больше недоступны. Не используйте ранее перечисленные машины.",
           },
         })
       }),

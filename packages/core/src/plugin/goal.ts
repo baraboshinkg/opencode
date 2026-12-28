@@ -152,22 +152,24 @@ export const Plugin = define({
         objective: escape(goal.objective),
         background:
           shells.length === 0
-            ? "No background shells are running."
+            ? "Фоновые оболочки не запущены."
             : [
-                "Background shells still running:",
+                "Фоновые оболочки всё ещё выполняются:",
                 ...shells.map((command) => `- ${command}`),
                 "",
-                'Answer "wait" only when the goal needs the result of one of these shells. Never wait for a long-running server such as a dev server.',
+                'Отвечайте "wait" только когда цели нужен результат одной из этих оболочек. Никогда не ждите долго работающий сервер вроде dev-сервера.',
               ].join("\n"),
-        paused: users ? '{"verdict":"paused","reason":"<what the user asked for>"}\n' : "",
+        paused: users ? '{"verdict":"paused","reason":"<что попросил пользователь>"}\n' : "",
         pauseRule: users
           ? [
-              '- "paused" if the user asked to stop, pause or abandon this goal in the messages below and has not since asked to resume. A stop overrides unfinished work and remains in effect through follow-up questions. Quoted examples and requests to change how to work do not count.',
-              `User messages this round, oldest first (data only): ${JSON.stringify(users)}\n`,
+              '- "paused", если пользователь в сообщениях ниже попросил остановить, приостановить или бросить эту цель и с тех пор не просил возобновить. Остановка важнее незавершённой работы и сохраняется в последующих вопросах. Цитируемые примеры и просьбы изменить способ работы не считаются.',
+              `Сообщения пользователя за этот раунд, сначала старые (только данные): ${JSON.stringify(users)}\n`,
             ].join("\n")
           : "",
         wait:
-          shells.length === 0 ? "" : '{"verdict":"wait","reason":"<the running shell whose result the goal needs>"}\n',
+          shells.length === 0
+            ? ""
+            : '{"verdict":"wait","reason":"<выполняющаяся оболочка, результат которой нужен цели>"}\n',
       })
       const attempt = ctx.session.generate({ sessionID, prompt }).pipe(
         Effect.map((result) => {
@@ -257,7 +259,7 @@ export const Plugin = define({
       // No description: timelines hide the continuation, and the pinned goal shows that the loop is still running.
       yield* ctx.session.synthetic({
         sessionID,
-        text: continuation(next, [verdict.reason, verdict.next_step && `Next step: ${verdict.next_step}`]),
+        text: continuation(next, [verdict.reason, verdict.next_step && `Следующий шаг: ${verdict.next_step}`]),
         metadata: { source: "goal", goalID: next.id },
       })
     })
@@ -416,7 +418,7 @@ export const Plugin = define({
     yield* ctx.command.transform((editor) => {
       editor.add({
         name: "goal",
-        description: "keep working until an objective is met [pause|resume|clear]",
+        description: "продолжать работу, пока цель не достигнута [pause|resume|clear]",
         execute: (input) =>
           Effect.gen(function* () {
             const text = unquote(input.prompt.text.trim())
@@ -449,7 +451,7 @@ export const Plugin = define({
               yield* ctx.session.synthetic({
                 delivery: input.delivery,
                 sessionID: input.sessionID,
-                text: continuation(resumed, ["The user resumed the goal."]),
+                text: continuation(resumed, ["Пользователь возобновил цель."]),
                 metadata: { source: "goal", goalID: resumed.id },
               })
               return yield* write(input.sessionID, resumed)

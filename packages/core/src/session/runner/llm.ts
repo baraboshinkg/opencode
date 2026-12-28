@@ -53,10 +53,10 @@ const PREFLIGHT_OVERFLOW_MESSAGE =
   "The prepared request overflowed the model context limit before sending; it was not sent and could not be reduced by automatic compaction."
 
 const MAX_STEPS_PROMPT =
-  "This is your last step: tools won't run. Reply with what you did, what's left, and what to do next."
+  "Это ваш последний шаг: инструменты не выполнятся. Ответьте, что вы сделали, что осталось и что делать дальше."
 
 const CONTINUE_AFTER_OUTPUT_LIMIT =
-  "Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat yourself. Break the remaining work into smaller pieces."
+  "Ваш последний ответ достиг лимита output-токенов (причина остановки: length). Не извиняйтесь, не пересказывайте и не повторяйте себя. Разбейте оставшуюся работу на меньшие части."
 
 type DrainInput = Parameters<Interface["drain"]>[0]
 
@@ -386,7 +386,7 @@ const layer = Layer.effect(
                   Message.assistant(
                     endsTurnTool === undefined
                       ? MAX_STEPS_PROMPT
-                      : `This is your last step: only ${endsTurnTool} will run. Call ${endsTurnTool} now with your result.`,
+                      : `Это ваш последний шаг: выполнится только ${endsTurnTool}. Вызовите ${endsTurnTool} сейчас со своим результатом.`,
                   ),
                 ]
               : transcript.messages,

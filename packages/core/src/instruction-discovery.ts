@@ -88,7 +88,7 @@ export const layer = (options?: Options) =>
           render: {
             initial: render,
             changed: renderUpdate,
-            removed: () => "Previously loaded instructions no longer apply.",
+            removed: () => "Ранее загруженные инструкции больше не применяются.",
           },
         })
 
@@ -130,7 +130,7 @@ export function filenames(discovery: Pick<Interface, "claude">) {
 }
 
 export function render(files: ReadonlyArray<File>) {
-  return files.map((file) => `Instructions from: ${file.path}\n${file.content}`).join("\n\n")
+  return files.map((file) => `Инструкции из: ${file.path}\n${file.content}`).join("\n\n")
 }
 
 function renderUpdate(previous: ReadonlyArray<File>, current: ReadonlyArray<File>) {
@@ -141,17 +141,17 @@ function renderUpdate(previous: ReadonlyArray<File>, current: ReadonlyArray<File
     (before, after) => before.content !== after.content,
   )
   const parts = [
-    ...changes.removed.map((file) => `The instructions from ${file.path} no longer apply.`),
-    ...changes.added.map((file) => `New instructions apply from:\n${render([file])}`),
+    ...changes.removed.map((file) => `Инструкции из ${file.path} больше не применяются.`),
+    ...changes.added.map((file) => `Новые инструкции применяются из:\n${render([file])}`),
     ...changes.changed.map(({ previous: before, current: after }) => {
       const patch = createPatch(after.path, before.content, after.content, "", "", { context: 3 })
       const diff = [
-        `The instructions from ${after.path} changed. Here's the diff:`,
+        `Инструкции из ${after.path} изменились. Вот diff:`,
         "```diff",
         patch.slice(patch.indexOf("@@")).trimEnd(),
         "```",
       ].join("\n")
-      const replacement = `The instructions changed:\n${render([after])}`
+      const replacement = `Инструкции изменились:\n${render([after])}`
       return diff.length < replacement.length ? diff : replacement
     }),
   ]

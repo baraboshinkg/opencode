@@ -237,31 +237,31 @@ const executionServices = (
 const description = (full: boolean, repl: boolean, wait: boolean) =>
   [
     full
-      ? "Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls and HTTP requests, and compose results."
-      : "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.",
-    "Send plain JavaScript exactly as written: no code fence, JSON or other wrapper.",
-    "The `sessionID` global is the calling session's ID.",
+      ? "Запускайте JavaScript в изолированной среде Code Mode для работы с файлами и данными, сценариев вызовов инструментов и HTTP-запросов и объединения результатов."
+      : "Запускайте JavaScript в изолированной среде Code Mode для сценариев вызовов инструментов и HTTP-запросов и объединения их результатов.",
+    "Передавайте обычный JavaScript как есть: без блока кода, JSON или другой обёртки.",
+    "Глобальная переменная `sessionID` содержит ID вызывающей сессии.",
     repl
-      ? "Persistent REPL: top-level variables, functions and classes persist across calls (redeclarable, no `globalThis` needed).\nReturned values and logs enter conversation context; variables stay in the REPL. Keep intermediate results in variables, process them programmatically, and return only what you need for the next decision. Inspect stored results in subsequent calls instead of repeating work."
-      : "Each call is a fresh program; nothing carries over from earlier calls.",
+      ? "Постоянный REPL: переменные, функции и классы верхнего уровня сохраняются между вызовами (их можно объявлять повторно, `globalThis` не нужен).\nВозвращённые значения и логи попадают в контекст разговора; переменные остаются в REPL. Храните промежуточные результаты в переменных, обрабатывайте их программно и возвращайте только нужное для следующего решения. Просматривайте сохранённые результаты в последующих вызовах вместо повторения работы."
+      : "Каждый вызов — новая программа; между вызовами ничего не сохраняется.",
     full
-      ? "`fetch` does HTTP; `Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`. No imports or timers (no `setTimeout` or sleep). All other external access is via `tools`."
-      : "`fetch` does HTTP. No imports, direct filesystem access or timers (no `setTimeout` or sleep). All other external access is via `tools`.",
-    'Inside `execute`, call only tools listed in the Code Mode catalog instructions or returned by `search`, via `tools` with their exact paths and signatures; ignore tools shown outside that catalog, which this runtime lacks. Don\'t infer or normalize names; keep bracket notation like `tools.<namespace>["tool-name"](input)`.',
-    "Prefer an explicit `return`; if omitted, the final top-level expression becomes the result.",
-    "Await every call whose completion matters; pending calls are interrupted when the script ends. Do as much as you can in one script: independent calls together with `Promise.allSettled`, dependent steps in order.",
+      ? "`fetch` выполняет HTTP-запросы; `Bun.file`, `Bun.write` и `Bun.Glob` заменяют `fs` из Node. Импорты и таймеры запрещены (нет `setTimeout` и ожидания). Любой другой внешний доступ — только через `tools`."
+      : "`fetch` выполняет HTTP-запросы. Импорты, прямой доступ к файловой системе и таймеры запрещены (нет `setTimeout` и ожидания). Любой другой внешний доступ — только через `tools`.",
+    'Внутри `execute` вызывайте только инструменты из инструкций каталога Code Mode или возвращённые `search`, через `tools` с их точными путями и сигнатурами; игнорируйте инструменты вне этого каталога, которых эта среда не имеет. Не выводите и не нормализуйте имена; сохраняйте скобочную запись вроде `tools.<namespace>["tool-name"](input)`.',
+    "Предпочитайте явный `return`; если его нет, результатом становится последнее выражение верхнего уровня.",
+    "Ожидайте каждый вызов, завершение которого важно; незавершённые вызовы прерываются при завершении сценария. Делайте максимум в одном сценарии: независимые вызовы вместе через `Promise.allSettled`, зависимые шаги по порядку.",
     ...(full
       ? [
           wait
-            ? "If a script is still running after its timeout (2 minutes by default), it moves to the background and keeps going; `background: true` starts it there. Until it finishes, do other work, or call the top-level `wait` tool when you have nothing else to do to block and get its result. Don't poll, sleep, or run it again."
-            : "If a script is still running after its timeout (2 minutes by default), it moves to the background and keeps going; `background: true` starts it there. You will be notified when it finishes. Don't poll, sleep, or run it again.",
+            ? "Если сценарий всё ещё выполняется после тайм-аута (по умолчанию 2 минуты), он переносится в фон и продолжается; `background: true` запускает его сразу в фоне. До завершения делайте другую работу либо вызовите инструмент `wait`, когда больше нечего делать, чтобы дождаться результата. Не опрашивайте, не ждите по таймеру и не запускайте сценарий снова."
+            : "Если сценарий всё ещё выполняется после тайм-аута (по умолчанию 2 минуты), он переносится в фон и продолжается; `background: true` запускает его сразу в фоне. Вам сообщат о завершении. Не опрашивайте, не ждите по таймеру и не запускайте сценарий снова.",
           // Only described with full Code Mode, where scripts can call write, edit and shell.
-          "Put multi-line text in an input block and read it as `inputs.<name>`; nothing in it needs escaping. Pick a tag absent from the text and close with a line of just that tag, not a comment; for a trailing newline, leave an empty line before it.",
+          "Многострочный текст помещайте во входной блок и читайте как `inputs.<name>`; экранирование не требуется. Выберите тег, отсутствующий в тексте, и закрывайте строкой из одного тега, а не комментарием; для завершающего перевода строки оставьте пустую строку перед ним.",
           "// @input: readme <<'END'",
           "Run `npm run ${task}` from C:\\work\\app",
           "END",
           'await tools.write({ path: "README.md", content: inputs.readme })',
-          "A multi-line command works the same way: `tools.shell({ command: inputs.cmd })`.",
+          "Многострочная команда работает так же: `tools.shell({ command: inputs.cmd })`.",
         ]
       : []),
   ].join("\n")
@@ -270,11 +270,11 @@ const description = (full: boolean, repl: boolean, wait: boolean) =>
 export const FullInput = Schema.Struct({
   ...CodeMode.Input.fields,
   timeout: Schema.optionalKey(PositiveInt).annotate({
-    description: `Optional time in milliseconds to wait for the script before moving it to the background (default ${2 * 60 * 1_000}). The script keeps running in the background after that; it is never stopped. With \`background: true\` the call returns immediately instead.`,
+    description: `Необязательное время ожидания сценария в миллисекундах перед переносом в фон (по умолчанию ${2 * 60 * 1_000}). После этого сценарий продолжает выполняться в фоне; он никогда не останавливается. При \`background: true\` вызов сразу возвращает управление.`,
   }),
   background: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "Start the script in the background and return its job ID at once, for work you don't need to wait on.",
+      "Запустить сценарий в фоне и сразу вернуть его ID задачи — для работы, завершение которой не нужно ждать.",
   }),
 })
 

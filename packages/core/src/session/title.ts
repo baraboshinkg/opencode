@@ -35,13 +35,13 @@ const truncate = (value: string) =>
   value.length <= MAX_LENGTH ? value : `${TextBoundary.head(value, MAX_LENGTH - 3)}...`
 // Framing the input as text to name keeps models from answering or carrying out the request instead.
 const messagePrompt = (text: string, currentTitle?: string) =>
-  `Here is the first message of the conversation:\n\n<message>\n${text}\n</message>\n\n${
+  `Вот первое сообщение диалога:\n\n<message>\n${text}\n</message>\n\n${
     currentTitle
-      ? `Current title: ${truncate(currentTitle)}\nReply with only a different title.`
-      : "Reply with only the title."
+      ? `Текущий заголовок: ${truncate(currentTitle)}\nОтветьте только другим заголовком.`
+      : "Ответьте только заголовком."
   }`
 const conversationPrompt = (text: string, currentTitle: string) =>
-  `Here is the conversation so far:\n\n<conversation>\n${text}\n</conversation>\n\nCurrent title: ${truncate(currentTitle)}\nReply with only a different title.`
+  `Вот диалог на данный момент:\n\n<conversation>\n${text}\n</conversation>\n\nТекущий заголовок: ${truncate(currentTitle)}\nОтветьте только другим заголовком.`
 export const isUntitled = (session: SessionSchema.Info) =>
   isExactRootFallback({
     title: session.title,
@@ -151,20 +151,20 @@ export const layer = Layer.effect(
       const text = currentTitle
         ? yield* store.context(session.id).pipe(
             Effect.map((messages) => {
-              const original = `Original request:\n${TextBoundary.head(firstUser.text, MAX_FIRST_MESSAGE_LENGTH)}`
+              const original = `Исходный запрос:\n${TextBoundary.head(firstUser.text, MAX_FIRST_MESSAGE_LENGTH)}`
               const recent = messages
                 .flatMap((message) => {
-                  if (message.type === "user" && message.id !== firstUser.id) return [`User: ${message.text.trim()}`]
+                  if (message.type === "user" && message.id !== firstUser.id) return [`Пользователь: ${message.text.trim()}`]
                   if (message.type !== "assistant") return []
                   const text = message.content
                     .flatMap((part) => (part.type === "text" ? [part.text.trim()] : []))
                     .filter(Boolean)
                     .join("\n")
-                  return text ? [`Assistant: ${text}`] : []
+                  return text ? [`Ассистент: ${text}`] : []
                 })
                 .join("\n\n")
               if (!recent) return conversationPrompt(original, currentTitle)
-              const prefix = `${original}\n\nRecent conversation:\n`
+              const prefix = `${original}\n\nНедавний разговор:\n`
               const budget = MAX_CONTEXT_LENGTH - conversationPrompt("", currentTitle).length - prefix.length
               return conversationPrompt(`${prefix}${TextBoundary.tail(recent, budget)}`, currentTitle)
             }),

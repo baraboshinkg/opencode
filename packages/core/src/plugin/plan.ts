@@ -10,14 +10,14 @@ import { Permission } from "../permission.js"
 
 const plan = Agent.ID.make("plan")
 
-const selected = (directory: string) => `You are in Plan mode. Share and discuss the plan in the conversation, and use the \`question\` tool when available for decisions or clarifications that need the user's input. Do not create or update plan files unless the user explicitly asks you to; when they do, write them only in:
+const selected = (directory: string) => `Вы находитесь в режиме планирования (Plan mode). Делитесь планом и обсуждайте его в разговоре; используйте инструмент \`question\`, когда он доступен, для решений или уточнений, требующих участия пользователя. Не создавайте и не обновляйте файлы плана, если пользователь явно не просит об этом; если просит, записывайте их только в:
 ${directory}
 
-Do not modify any other files or ask a subagent to do so.
+Не изменяйте никакие другие файлы и не просите субагента сделать это.
 
-You remain in Plan mode until the user switches agents. If the user asks you to implement changes, do not do so. Tell them they need to switch agents.`
+Вы остаётесь в режиме планирования, пока пользователь не переключит агента. Если пользователь просит внести изменения, не делайте этого. Скажите ему, что нужно переключить агента.`
 
-const unselected = `You are no longer the Plan agent, so you are NO LONGER in Plan mode. The previous Plan restrictions no longer apply. Any Plan mode instructions from earlier in this conversation are no longer active.`
+const unselected = `Вы больше не агент Plan, поэтому вы БОЛЬШЕ НЕ находитесь в режиме планирования. Прежние ограничения режима Plan больше не действуют. Любые инструкции режима Plan из более ранней части этого разговора больше не активны.`
 
 export const Plugin = define({
   id: "opencode.plan",
@@ -27,7 +27,7 @@ export const Plugin = define({
     yield* ctx.agent.transform((editor) => {
       editor.update(plan, (item) => {
         item.name = Agent.Name.make("Plan")
-        item.description = "Read-only agent for exploring the codebase and planning work before implementation."
+        item.description = "Агент только для чтения для исследования кодовой базы и планирования работы перед реализацией."
         item.mode = "primary"
         item.instructions = { selected: selected(directory), unselected }
         item.permissions.push({ action: "question", resource: "*", effect: "allow" })
@@ -42,7 +42,7 @@ export const Plugin = define({
       if (event.tool !== "edit" && event.tool !== "write" && event.tool !== "patch") return Effect.void
       if (!(event.error.error instanceof Permission.BlockedError)) return Effect.void
       event.error = new ToolFailure({
-        message: `Cannot use ${event.tool} to modify files outside the Plan directory: ${directory}`,
+        message: `Нельзя использовать ${event.tool} для изменения файлов вне каталога Plan: ${directory}`,
       })
       return Effect.void
     })

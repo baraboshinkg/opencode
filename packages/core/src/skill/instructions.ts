@@ -24,11 +24,11 @@ const entries = (skills: ReadonlyArray<Summary>) =>
 
 const render = (skills: ReadonlyArray<Summary>) =>
   [
-    "Skills provide specialized instructions and workflows for specific tasks.",
-    "Use the skill tool to load a skill when a task matches its description.",
-    "The user may also invoke a skill directly. When that happens, its instructions appear in the conversation as a <skill_content> block, the same shape the skill tool returns. A skill that is already present this way does not need to be invoked again.",
+    "Навыки предоставляют специализированные инструкции и рабочие процессы для конкретных задач.",
+    "Используйте инструмент skill, чтобы загрузить навык, когда задача соответствует его описанию.",
+    "Пользователь также может вызвать навык напрямую. Тогда его инструкции появляются в разговоре блоком <skill_content> — той же формы, что возвращает инструмент skill. Навык, уже присутствующий так, не нужно вызывать повторно.",
     ...(skills.length === 0
-      ? ["No skills are currently available."]
+      ? ["Сейчас навыки недоступны."]
       : ["<available_skills>", ...entries(skills), "</available_skills>"]),
   ].join("\n")
 
@@ -38,10 +38,10 @@ const update = Instructions.listUpdate<Summary>({
   entries,
   render,
   text: {
-    replaced: "The available skills have changed. This list supersedes the previous available skills list.",
-    added: "New skills are available in addition to those previously listed:",
-    changed: "The following skills have changed. Each entry replaces the previously listed skill with the same ID:",
-    removed: (ids) => `The following skill IDs are no longer available and must not be used: ${ids}.`,
+    replaced: "Доступные навыки изменились. Этот список заменяет предыдущий список доступных навыков.",
+    added: "Доступны новые навыки в дополнение к ранее перечисленным:",
+    changed: "Следующие навыки изменились. Каждая запись заменяет ранее перечисленный навык с тем же ID:",
+    removed: (ids) => `Следующие ID навыков больше недоступны, их нельзя использовать: ${ids}.`,
   },
 })
 
@@ -73,7 +73,7 @@ const layer = Layer.effect(
           render: {
             initial: render,
             changed: update,
-            removed: () => "Skill guidance is no longer available. Do not use any previously listed skill.",
+            removed: () => "Руководство по навыкам больше недоступно. Не используйте ранее перечисленные навыки.",
           },
         })
       }),

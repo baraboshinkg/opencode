@@ -35,8 +35,8 @@ const layer = Layer.effect(
               codec: Schema.toCodecJson(Schema.String),
               read: DateTime.nowAsDate.pipe(Effect.map((date) => date.toDateString())),
               render: {
-                initial: (date) => `Today's date: ${date}`,
-                changed: (_previous, date) => `Today's date is now: ${date}`,
+                initial: (date) => `Сегодняшняя дата: ${date}`,
+                changed: (_previous, date) => `Сегодняшняя дата теперь: ${date}`,
               },
             }),
             Instructions.make({
@@ -46,15 +46,15 @@ const layer = Layer.effect(
                 environment(input?.cwd, {
                   directory: location.directory,
                   projectDirectory: location.project.directory,
-                  git: location.vcs?.type === "git" ? "yes" : "no",
+                  git: location.vcs?.type === "git" ? "да" : "нет",
                   platform: process.platform,
                 }),
               ),
               render: {
                 initial: (environment) =>
-                  ["Here is some useful information about the environment you are running in:", environment].join("\n"),
+                  ["Вот полезная информация об окружении, в котором вы работаете:", environment].join("\n"),
                 changed: (_previous, environment) =>
-                  ["The environment you are running in is now:", environment].join("\n"),
+                  ["Окружение, в котором вы работаете, теперь:", environment].join("\n"),
               },
             }),
             Instructions.make({
@@ -65,7 +65,7 @@ const layer = Layer.effect(
                 initial: preferTemporary,
                 changed: (_previous, path) => preferTemporary(path),
                 removed: (path) =>
-                  `The server temporary directory ${path} no longer applies while running on another machine.`,
+                  `Временный каталог сервера ${path} больше не применяется при работе на другой машине.`,
               },
             }),
           ]),
@@ -89,23 +89,23 @@ function environment(
 ) {
   if (!cwd || (cwd.machine === undefined && cwd.path === local.directory))
     return box([
-      `  Working directory: ${local.directory}`,
-      `  Workspace root folder: ${local.projectDirectory}`,
-      `  Is directory a git repo: ${local.git}`,
-      `  Platform: ${local.platform}`,
+      `  Рабочий каталог: ${local.directory}`,
+      `  Корневой каталог проекта: ${local.projectDirectory}`,
+      `  Это git-репозиторий: ${local.git}`,
+      `  Платформа: ${local.platform}`,
     ])
   if (cwd.machine)
     return box([
-      `  Working directory: ${cwd.path}`,
-      `  Machine: ${cwd.machine}`,
-      `  Commands and relative paths run on ${cwd.machine}, not on this server.`,
+      `  Рабочий каталог: ${cwd.path}`,
+      `  Машина: ${cwd.machine}`,
+      `  Команды и относительные пути выполняются на ${cwd.machine}, а не на этом сервере.`,
     ])
-  return box([`  Working directory: ${cwd.path}`, `  Platform: ${local.platform}`])
+  return box([`  Рабочий каталог: ${cwd.path}`, `  Платформа: ${local.platform}`])
 }
 
 const box = (lines: ReadonlyArray<string>) => ["<env>", ...lines, "</env>"].join("\n")
 
 const preferTemporary = (path: string) =>
-  `Prefer ${path} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.`
+  `Предпочитайте ${path} общим системным временным каталогам вроде /tmp; он заранее создан и одобрен для внешнего доступа.`
 
 export const node = makeLocationNode({ service: Service, layer, deps: [Global.node, Location.node] })

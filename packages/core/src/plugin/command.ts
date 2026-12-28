@@ -28,8 +28,8 @@ export const Plugin = define({
     loaded.prompts = yield* mcp.prompts()
     yield* ctx.command.transform((editor) => {
       for (const [name, description, template] of [
-        ["init", "guided AGENTS.md setup", PROMPT_INITIALIZE],
-        ["review", "review changes [commit|branch|pr], defaults to uncommitted", PROMPT_REVIEW],
+        ["init", "направленная настройка AGENTS.md", PROMPT_INITIALIZE],
+        ["review", "проверить изменения [commit|branch|pr], по умолчанию незакоммиченные", PROMPT_REVIEW],
       ] as const) {
         editor.add({
           name,

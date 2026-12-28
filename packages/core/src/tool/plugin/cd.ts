@@ -13,7 +13,7 @@ import { SessionCwd } from "../../session/cwd.js"
 export const Input = Schema.Struct({
   path: Schema.NullOr(Schema.String).annotate({
     description:
-      "Target directory: a path in the current working directory's environment (absolute, relative, or ~/…), an explicit computer path (`local:/path`, `gpu:/work/app`, `gpu:~/project`, or `wrk_…:/workspace`), or `null` to reset to the session's default directory.",
+      "Целевой каталог: путь в окружении текущего рабочего каталога (абсолютный, относительный или ~/…), явный путь на компьютере (`local:/path`, `gpu:/work/app`, `gpu:~/project` или `wrk_…:/workspace`) либо `null`, чтобы сбросить к каталогу сессии по умолчанию.",
   }),
 })
 
@@ -35,8 +35,8 @@ export const Plugin = {
         editor.add({
           name: "cd",
           description: [
-            "Change this session's working directory. Plain paths resolve in the current working directory's environment; use `local:/path` (or `null` to reset to the session default) to return to the server host, `gpu:/work/app` for a paired computer, or `wrk_…:/workspace` for a sandbox.",
-            "Takes effect from the next step (other tool calls in the same step keep the current working directory). Loads the new directory's AGENTS.md automatically; project .opencode/ plugins stay with the session's Location.",
+            "Меняет рабочий каталог этой сессии. Обычные пути разрешаются в окружении текущего рабочего каталога; используйте `local:/path` (или `null`, чтобы сбросить к каталогу сессии по умолчанию), чтобы вернуться на хост сервера, `gpu:/work/app` для связанного компьютера или `wrk_…:/workspace` для песочницы.",
+            "Действует со следующего шага (другие вызовы инструментов в том же шаге сохраняют текущий рабочий каталог). Автоматически загружает AGENTS.md нового каталога; проектные плагины .opencode/ остаются в Location сессии.",
           ].join(" "),
           input: Input,
           output: Output,

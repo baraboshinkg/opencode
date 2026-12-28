@@ -20,12 +20,12 @@ const httpErrors = new Map([
 const hostedPaymentRequired =
   "OpenCode Web Search requires payment (HTTP 402). Check workspace credits in Console → Settings → Billing or choose another websearch.provider."
 
-export const description = `Search the web using the user's selected search integration. Use this for current information beyond knowledge cutoff.
+export const description = `Ищет в интернете через выбранную пользователем интеграцию поиска. Используйте для актуальной информации после границы знаний.
 
-The current year is ${new Date().getFullYear()}. Use this year when searching for recent information or current events.`
+Текущий год — ${new Date().getFullYear()}. Используйте этот год при поиске недавней информации или текущих событий.`
 
 export const Input = Schema.Struct({
-  query: Schema.String.annotate({ description: "Websearch query" }),
+  query: Schema.String.annotate({ description: "Поисковый запрос в интернете" }),
 })
 
 const Output = Schema.Array(

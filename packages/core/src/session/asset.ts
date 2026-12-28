@@ -990,15 +990,17 @@ function attachments(metadata: unknown, directory: string): Draft[] {
   })
 }
 
-// A notice names the saved files, server paths: `Saved image: <path> (<model>).`, `Saved 2 images: <path>, <path>
-// (<model>).`, `Saved 1 of 2 images: <path> (<model>); stopped at …`, `Saved video: <path>.` or `Saved 2 videos: <path>,
-// <path>.`
+// A notice names the saved files, server paths: `Запрос изображения завершён. Сохранено изображение: <path> (<model>).`,
+// `Запрос изображения завершён. Сохранено 2 изображений: <path>, <path> (<model>).`,
+// `Сохранено 1 из 2 изображений: <path> (<model>); остановлено на :`, `Запрос видео завершён. Сохранено видео: <path>.` или
+// `Запрос видео завершён. Сохранено 2 видео: <path>, <path>.`
 function generated(text: string, metadata: Readonly<Record<string, unknown>> | undefined): Draft[] {
   if (!GENERATORS.includes(String(metadata?.source)) || metadata?.state !== "completed") return []
-  const images = /Saved (?:image|\d+(?: of \d+)? images): (.+?) \([^()\r\n]+\)(?:\.$|; stopped at )/m
-    .exec(text)?.[1]
-    ?.split(", ")
-  const videos = /Saved (?:video|\d+ videos): (.+)\.$/m.exec(text)?.[1]?.split(", ")
+  const images =
+    /(?:Сохранено (?:изображение|\d+(?: из \d+)? изображений)|Saved (?:image|\d+(?: of \d+)? images)): (.+?) \([^()\r\n]+\)(?:\.$|; (?:остановлено на|stopped at) )/m
+      .exec(text)?.[1]
+      ?.split(", ")
+  const videos = /(?:Сохранено (?:видео|\d+ видео)|Saved (?:video|\d+ videos)): (.+)\.$/m.exec(text)?.[1]?.split(", ")
   return (images ?? videos ?? [])
     .filter((file) => /^(?:\/|[a-z]:[\\/])/i.test(file))
     .flatMap((file, index): Draft[] => {

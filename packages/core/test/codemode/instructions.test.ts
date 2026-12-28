@@ -39,18 +39,18 @@ describe("CodeModeInstructions", () => {
     Effect.gen(function* () {
       const initialized = yield* readInitial(CodeModeInstructions.make({ tools: [] }))
       expect(initialized.text).toBe(
-        "No Code Mode tools are currently available. Later Code Mode catalog updates may add or remove tools. Do not call `execute` unless there is at least one available Code Mode tool.",
+        "Инструменты Code Mode сейчас недоступны. Последующие обновления каталога Code Mode могут добавить или удалить инструменты. Не вызывайте `execute`, если нет хотя бы одного доступного инструмента Code Mode.",
       )
 
       // The empty notice never explained Code Mode, so the first tools restate the whole catalog.
       const added = yield* readUpdate(CodeModeInstructions.make({ tools: [notes()] }), initialized)
-      expect(added.text).toContain("Code Mode catalog updated. This catalog replaces the previous one:\n\n# Code Mode")
+      expect(added.text).toContain("Каталог Code Mode обновлён. Этот каталог заменяет предыдущий:\n\n# Code Mode")
       expect(added.text).toContain("\n- notes")
 
       expect(yield* readUpdate(CodeModeInstructions.make({ tools: [] }), { values: added.values })).toMatchObject({
         text:
-          "Code Mode catalog updated. This catalog replaces the previous one:\n\n" +
-          "No Code Mode tools are currently available. Later Code Mode catalog updates may add or remove tools. Do not call `execute` unless there is at least one available Code Mode tool.",
+          "Каталог Code Mode обновлён. Этот каталог заменяет предыдущий:\n\n" +
+          "Инструменты Code Mode сейчас недоступны. Последующие обновления каталога Code Mode могут добавить или удалить инструменты. Не вызывайте `execute`, если нет хотя бы одного доступного инструмента Code Mode.",
       })
     }),
   )
@@ -59,21 +59,23 @@ describe("CodeModeInstructions", () => {
     Effect.gen(function* () {
       const initialized = yield* readInitial(CodeModeInstructions.make({ tools: [notes()] }))
       expect(initialized.text).toContain(
-        "The tools and namespaces below, and `search`, cannot be called directly: they only work as JavaScript inside `execute`.",
+        "Инструменты и пространства имён ниже, а также `search`, нельзя вызывать напрямую: они работают только как JavaScript внутри `execute`.",
       )
-      expect(initialized.text).toContain("## Namespaces\n\nA namespace is not a tool.")
+      expect(initialized.text).toContain("## Пространства имён\n\nПространство имён — не инструмент.")
       expect(initialized.text).not.toContain(echo.signature)
 
       const added = yield* readUpdate(CodeModeInstructions.make({ tools: [notes(), orders] }), initialized)
       expect(added.text).toBe(
-        "Code Mode catalog updated.\n\nAdded or updated namespaces (replaces any earlier entry):\n- orders",
+        "Каталог Code Mode обновлён.\n\nДобавлены или обновлены пространства имён (заменяет прежнюю запись):\n- orders",
       )
 
       const removed = yield* readUpdate(CodeModeInstructions.make({ tools: [notes()] }), { values: added.values })
-      expect(removed.text).toBe("Code Mode catalog updated.\n\nNamespaces no longer available (do not call): `orders`.")
+      expect(removed.text).toBe(
+        "Каталог Code Mode обновлён.\n\nПространства имён больше недоступны (не вызывайте): `orders`.",
+      )
 
       expect(yield* readUpdate(CodeModeInstructions.make(), initialized)).toMatchObject({
-        text: "The `execute` tool is no longer available. Permitted tools are now available as direct tool calls.",
+        text: "Инструмент `execute` больше недоступен. Разрешённые инструменты теперь доступны как прямые вызовы.",
       })
     }),
   )
@@ -83,13 +85,13 @@ describe("CodeModeInstructions", () => {
       const initialized = yield* readInitial(CodeModeInstructions.make({ tools: [notes()] }))
       const pinned = yield* readUpdate(CodeModeInstructions.make({ tools: [notes(true)] }), initialized)
       expect(pinned.text).toBe(
-        "Code Mode catalog updated.\n\n" +
-          `Added or updated tools (replaces any earlier signature):\n- ${echo.signature} // ${echo.description}`,
+        "Каталог Code Mode обновлён.\n\n" +
+          `Добавлены или обновлены инструменты (заменяет прежнюю сигнатуру):\n- ${echo.signature} // ${echo.description}`,
       )
       const unpinned = yield* readUpdate(CodeModeInstructions.make({ tools: [notes()] }), pinned)
       expect(unpinned.text).toBe(
-        "Code Mode catalog updated.\n\n" +
-          "Signatures removed (search before calling; the tool may be gone): tools.notes.echo.",
+        "Каталог Code Mode обновлён.\n\n" +
+          "Сигнатуры удалены (ищите перед вызовом; инструмент может исчезнуть): tools.notes.echo.",
       )
     }),
   )
@@ -110,8 +112,8 @@ describe("CodeModeInstructions", () => {
       // The stored catalog already shows what a fresh one does, so nothing is said.
       expect((yield* readUpdate(CodeModeInstructions.make({ tools: [notes(), orders] }), legacy)).text).toBe("")
       expect((yield* readUpdate(CodeModeInstructions.make({ tools: [notes(true), orders] }), legacy)).text).toBe(
-        "Code Mode catalog updated.\n\n" +
-          `Added or updated tools (replaces any earlier signature):\n- ${echo.signature} // ${echo.description}`,
+        "Каталог Code Mode обновлён.\n\n" +
+          `Добавлены или обновлены инструменты (заменяет прежнюю сигнатуру):\n- ${echo.signature} // ${echo.description}`,
       )
     }),
   )
@@ -122,12 +124,12 @@ describe("CodeModeInstructions", () => {
       const full = yield* readInitial(guide(true, true))
       const dropped = yield* readUpdate(guide(true, false), full)
       expect(dropped.text).toStartWith(
-        "agent() and agent.start() are no longer available in Code Mode scripts; llm() still is.\n\n## llm() in Code Mode",
+        "agent() и agent.start() больше недоступны в сценариях Code Mode; llm() по-прежнему доступен.\n\n## llm() в Code Mode",
       )
 
       // Coming back from no guide at all, there was no agent() to take away.
       const removed = yield* readUpdate(guide(false, true), full)
-      expect((yield* readUpdate(guide(true, false), removed)).text).toStartWith("## llm() in Code Mode")
+      expect((yield* readUpdate(guide(true, false), removed)).text).toStartWith("## llm() в Code Mode")
     }),
   )
 

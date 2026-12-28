@@ -72,7 +72,7 @@ const userMessage = Effect.fnUntraced(function* (input: Input) {
     if (!canInline(file))
       return yield* new AttachmentError({
         uri: file.name ?? "attachment",
-        message: `Cannot include ${file.name ?? "this attachment"} in a one-shot answer (${file.mime}).`,
+        message: `Нельзя включить ${file.name ?? "это вложение"} в одноразовый ответ (${file.mime}).`,
       })
   }
   return Message.user(userContent(prompt))
@@ -167,7 +167,7 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
                   toolChoice: { type: "auto" },
                   system: [
                     ...prepared.prepared.request.system,
-                    SystemPart.make(`Return your answer by calling the \`${OUTPUT_TOOL}\` tool.`),
+                    SystemPart.make(`Верните ответ, вызвав инструмент \`${OUTPUT_TOOL}\`.`),
                   ],
                 },
                 prepared.prepared.options,
@@ -196,7 +196,7 @@ const isToolChoiceRejected = (error: unknown): error is AIError => {
 // Only the output tool, so the model has nothing else to call; the forced choice makes it answer through it.
 const outputTools = (schema: JsonSchema.JsonSchema): Snapshot => ({
   definitions: [
-    { type: "tool", name: OUTPUT_TOOL, description: "Return your answer by calling this tool.", inputSchema: schema },
+    { type: "tool", name: OUTPUT_TOOL, description: "Верните ответ, вызвав этот инструмент.", inputSchema: schema },
   ],
-  execute: () => new Tool.Error({ message: `${OUTPUT_TOOL} only carries the answer; it does not run.` }),
+  execute: () => new Tool.Error({ message: `Инструмент ${OUTPUT_TOOL} только передаёт ответ и не выполняется.` }),
 })

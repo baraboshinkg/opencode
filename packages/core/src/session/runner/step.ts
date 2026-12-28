@@ -127,7 +127,7 @@ export const make = Effect.gen(function* () {
     const handingOff = () => input.handoffPrepared?.() === true
     const executeTool = (call: ToolCall, cancel: Cancel) => {
       if (input.lastStep && call.name !== input.endsTurnTool)
-        return new Tool.Error({ message: "Tools are disabled on the last step." })
+        return new Tool.Error({ message: "Инструменты отключены: это последний шаг." })
       return input.prepared.executeTool({
         sessionID: input.sessionID,
         agent: input.agent,

@@ -60,9 +60,9 @@ describe("SkillInstructions", () => {
 
       expect(initialized.text).toBe(
         [
-          "Skills provide specialized instructions and workflows for specific tasks.",
-          "Use the skill tool to load a skill when a task matches its description.",
-          "The user may also invoke a skill directly. When that happens, its instructions appear in the conversation as a <skill_content> block, the same shape the skill tool returns. A skill that is already present this way does not need to be invoked again.",
+          "Навыки предоставляют специализированные инструкции и рабочие процессы для конкретных задач.",
+          "Используйте инструмент skill, чтобы загрузить навык, когда задача соответствует его описанию.",
+          "Пользователь также может вызвать навык напрямую. Тогда его инструкции появляются в разговоре блоком <skill_content> — той же формы, что возвращает инструмент skill. Навык, уже присутствующий так, не нужно вызывать повторно.",
           "<available_skills>",
           "  <skill>",
           "    <id>effect</id>",
@@ -79,7 +79,7 @@ describe("SkillInstructions", () => {
         yield* instructions
           .load(PermissionPolicy.fromRules(agent.permissions))
           .pipe(Effect.flatMap((context) => readUpdate(context, initialized))),
-      ).toMatchObject({ text: "Skill guidance is no longer available. Do not use any previously listed skill." })
+      ).toMatchObject({ text: "Руководство по навыкам больше недоступно. Не используйте ранее перечисленные навыки." })
     }).pipe(Effect.provide(layer(() => skills)))
   })
 
@@ -105,7 +105,7 @@ describe("SkillInstructions", () => {
         .pipe(Effect.flatMap((context) => readUpdate(context, initialized)))
       expect(added.text).toBe(
         [
-          "New skills are available in addition to those previously listed:",
+          "Доступны новые навыки в дополнение к ранее перечисленным:",
           "  <skill>",
           "    <id>debugging</id>",
           "    <name>Debugging</name>",
@@ -118,7 +118,7 @@ describe("SkillInstructions", () => {
       const removed = yield* instructions
         .load(PermissionPolicy.fromRules(agent.permissions))
         .pipe(Effect.flatMap((context) => readUpdate(context, added)))
-      expect(removed.text).toBe("The following skill IDs are no longer available and must not be used: effect.")
+      expect(removed.text).toBe("Следующие ID навыков больше недоступны, их нельзя использовать: effect.")
     }).pipe(Effect.provide(layer(() => skills)))
   })
 
@@ -137,7 +137,7 @@ describe("SkillInstructions", () => {
         .pipe(Effect.flatMap((context) => readUpdate(context, initialized)))
       expect(changed.text).toBe(
         [
-          "The following skills have changed. Each entry replaces the previously listed skill with the same ID:",
+          "Следующие навыки изменились. Каждая запись заменяет ранее перечисленный навык с тем же ID:",
           "  <skill>",
           "    <id>effect</id>",
           "    <name>Effect</name>",

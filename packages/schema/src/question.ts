@@ -4,15 +4,15 @@ import { Schema } from "effect"
 import { optional } from "./schema.js"
 
 const Option = Schema.Struct({
-  label: Schema.String.annotate({ description: "Display text (1-5 words, concise)" }),
-  description: Schema.String.annotate({ description: "Explanation of choice" }),
+  label: Schema.String.annotate({ description: "Текст для отображения (1-5 слов, кратко)" }),
+  description: Schema.String.annotate({ description: "Пояснение выбора" }),
 })
 
 const base = {
-  question: Schema.String.annotate({ description: "Complete question" }),
-  header: Schema.String.annotate({ description: "Very short label (max 30 chars)" }),
-  options: Schema.Array(Option).annotate({ description: "Available choices" }),
-  multiple: Schema.Boolean.pipe(optional).annotate({ description: "Allow selecting multiple choices" }),
+  question: Schema.String.annotate({ description: "Полный вопрос" }),
+  header: Schema.String.annotate({ description: "Очень короткая метка (не более 30 символов)" }),
+  options: Schema.Array(Option).annotate({ description: "Доступные варианты" }),
+  multiple: Schema.Boolean.pipe(optional).annotate({ description: "Разрешить выбор нескольких вариантов" }),
 }
 
 export const Prompt = Schema.Struct(base).annotate({ identifier: "Question.Prompt" })

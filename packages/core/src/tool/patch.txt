@@ -1,18 +1,18 @@
-Use the `patch` tool to edit files. Your patch language is a stripped‑down, file‑oriented diff format designed to be easy to parse and safe to apply. You can think of it as a high‑level envelope:
+Используйте инструмент `patch` для редактирования файлов. Ваш язык патчей — упрощённый, ориентированный на файлы формат diff, разработанный для лёгкого разбора и безопасного применения. Его можно рассматривать как обёртку высокого уровня:
 
 *** Begin Patch
-[ one or more file sections ]
+[ одна или несколько секций файлов ]
 *** End Patch
 
-Within that envelope, you get a sequence of file operations.
-You MUST include a header to specify the action you are taking.
-Each operation starts with one of three headers:
+Внутри этой обёртки идёт последовательность операций с файлами.
+Вы ДОЛЖНЫ включить заголовок, указывающий действие, которое выполняете.
+Каждая операция начинается с одного из трёх заголовков:
 
-*** Add File: <path> - create a new file. Every following line is a + line (the initial contents).
-*** Delete File: <path> - remove an existing file. Nothing follows.
-*** Update File: <path> - patch an existing file in place (optionally with a rename).
+*** Add File: <path> — создать новый файл. Каждая следующая строка начинается с + (начальное содержимое).
+*** Delete File: <path> — удалить существующий файл. Ничего после него не следует.
+*** Update File: <path> — изменить существующий файл на месте (необязательно с переименованием).
 
-Example patch:
+Пример патча:
 
 ```
 *** Begin Patch
@@ -27,7 +27,7 @@ Example patch:
 *** End Patch
 ```
 
-It is important to remember:
+Важно помнить:
 
-- You must include a header with your intended action (Add/Delete/Update)
-- You must prefix new lines with `+` even when creating a new file
+- Вы должны включить заголовок с предполагаемым действием (Add/Delete/Update)
+- Вы должны добавлять префикс `+` к новым строкам, даже при создании нового файла

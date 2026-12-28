@@ -1366,7 +1366,7 @@ describe("suspending every run for a planned handoff", () => {
     signal.begin()
     const refused = await runExit(full.phases.start({ code: "return 1" }, context), store)
     expect(Exit.isFailure(refused) && Option.getOrUndefined(Exit.findErrorOption(refused))?.message).toContain(
-      "server is restarting",
+      "Сервер перезапускается",
     )
     // Flag off is untouched by the handoff.
     const plainData = startData(await run(plain.phases.start({ code: "return 1" }, context), store))

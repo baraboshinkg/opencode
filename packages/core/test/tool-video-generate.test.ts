@@ -274,14 +274,14 @@ describe("generate_video", () => {
       expect(result.metadata).toEqual({ jobID: id, path: file, model: "test/director" })
       expect(result.output).toBe(
         [
-          `Video job ${id} started in the background with test/director. It will be saved to ${file}; if the model returns more than one video, the others are saved next to it with -1, -2, … added to the name.`,
-          "You will be notified automatically when it finishes or fails. Videos usually take a few minutes.",
-          "DO NOT sleep, poll, check whether the file exists, or request the same video again while it runs.",
-          "Work on other tasks, or briefly tell the user what you started and end your response.",
+          `Задача видео ${id} запущена в фоне с test/director. Оно будет сохранено в ${file}; если модель вернёт несколько видео, остальные сохранятся рядом с суффиксами -1, -2, … в имени.`,
+          "Вам автоматически сообщат, когда задача завершится или завершится ошибкой. Видео обычно занимает несколько минут.",
+          "НЕ спите, не опрашивайте, не проверяйте существование файла и не запрашивайте то же видео повторно, пока задача выполняется.",
+          "Занимайтесь другими задачами или кратко сообщите пользователю, что вы запустили, и завершите ответ.",
         ].join("\n"),
       )
       expect(yield* notice(result)).toBe(
-        `<background-result kind="video" id="${id}" state="completed">\nVideo request finished. Saved 2 videos: ${file}, ${second}.\n</background-result>`,
+        `<background-result kind="video" id="${id}" state="completed">\nЗапрос видео завершён. Сохранено 2 видео: ${file}, ${second}.\n</background-result>`,
       )
       expect(new Uint8Array(yield* Effect.promise(() => fs.readFile(file)))).toEqual(Uint8Array.of(...MP4, 0))
       expect(new Uint8Array(yield* Effect.promise(() => fs.readFile(second)))).toEqual(Uint8Array.of(...MP4, 1))
@@ -365,7 +365,7 @@ describe("generate_video", () => {
           },
         ])
         expect(yield* notice(result)).toContain(
-          "Saved 2 videos: C:\\Users\\worker\\Project.v2\\out, C:\\Users\\worker\\Project.v2\\out-1.",
+          "Запрос видео завершён. Сохранено 2 видео: C:\\Users\\worker\\Project.v2\\out, C:\\Users\\worker\\Project.v2\\out-1.",
         )
         expect(new Uint8Array((yield* machine.files.read("C:\\Users\\worker\\Project.v2\\out")).bytes)).toEqual(
           Uint8Array.of(...MP4, 0),
@@ -410,7 +410,7 @@ describe("generate_video", () => {
       fixture.assertions.length = 0
       fixture.denyResource = undefined
       yield* Effect.promise(() => fs.writeFile(path.join(directory, "take-1.mp4"), "old"))
-      expect(yield* notice(yield* run({ prompt: "two takes", path: "take.mp4" }))).toContain("Saved 2 videos:")
+      expect(yield* notice(yield* run({ prompt: "two takes", path: "take.mp4" }))).toContain("Сохранено 2 видео:")
       expect(fixture.assertions.filter((item) => item.action === "edit").map((item) => item.resources)).toEqual([
         ["take.mp4"],
         ["take-1.mp4"],

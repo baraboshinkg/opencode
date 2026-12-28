@@ -16,13 +16,13 @@ Create an automation that sends a prompt, runs a Code Mode program, or runs a sh
 
 Body:
 - `sessionID?: string`
-- `directory?: string` Where it runs when there is no Session. Defaults to the server user's home folder.
-- `name: string` A short label shown in lists.
+- `directory?: string` Где выполняется, если сессии нет. По умолчанию — домашний каталог пользователя на сервере.
+- `name: string` Короткая метка, показываемая в списках.
 - `trigger: Automation.Trigger`
 - `action: Automation.ActionInput`
-- `expires?: string` When it stops for good: an instant, a wall-clock time in tz, or "in 8 hours".
-- `timeout?: string` Max run duration for code and shell only, like "10 minutes" (no limit if unset).
-- `state?: unknown` Initial JSON state (`input.state` for code actions). Defaults to `null`.
+- `expires?: string` Когда окончательно останавливается: момент, настенное время в tz или "in 8 hours".
+- `timeout?: string` Максимальная длительность запуска только для code и shell, например "10 minutes" (без лимита, если не задана).
+- `state?: unknown` Начальное состояние JSON (`input.state` для code-действий). По умолчанию `null`.
 
 Returns: `{ data: Automation.Info }`
 
@@ -37,11 +37,11 @@ Returns: `{ data: Automation.Info }`
 Update an automation in place, keeping its id, session, run count, and omitted fields. A new trigger or expires reactivates a done automation (a paused one stays paused), and runs in progress finish with the old settings. Updating an MCP event watch requires the automation_update tool in a local session.
 
 Body:
-- `name?: string` A short label shown in lists.
+- `name?: string` Короткая метка, показываемая в списках.
 - `trigger?: Automation.Trigger`
 - `action?: Automation.ActionInput`
-- `expires?: string | false` When it stops for good: an instant, a wall-clock time in tz, "in 8 hours", or false to remove.
-- `timeout?: string | false` Max run duration for code and shell only, like "10 minutes", or false to remove.
+- `expires?: string | false` Когда окончательно останавливается: момент, настенное время в tz, "in 8 hours" или false, чтобы убрать.
+- `timeout?: string | false` Максимальная длительность запуска только для code и shell, например "10 minutes", или false, чтобы убрать.
 - `state?: unknown`
 
 Returns: `{ data: Automation.Info }`
@@ -72,13 +72,13 @@ Returns: `{ data: Automation.Info }`
 
 ## Types
 
-- `Automation.ActionInput`: `Automation.PromptActionInput | Automation.CodeActionInput | Automation.ShellActionInput` What it does: { type: "prompt", prompt, to? } sends a prompt; { type: "code", code, args? } runs Code Mode; { type: "shell", command } runs a fixed shell command.
+- `Automation.ActionInput`: `Automation.PromptActionInput | Automation.CodeActionInput | Automation.ShellActionInput` Что делает: { type: "prompt", prompt, to? } отправляет промпт; { type: "code", code, args? } запускает Code Mode; { type: "shell", command } запускает фиксированную команду оболочки.
 - `Automation.CodeActionInput`: `{ type: "code"; code: string; args?: unknown }`
 - `Automation.Info`: `{ id, name, projectID, sessionID, directory, trigger, tz, action, expires, status, nextDueAt, runCount, lastRunAt, lastOutcome, lastOutput, timeout, running, state, time }`
 - `Automation.PromptActionInput`: `{ type: "prompt"; prompt: string; to?: Automation.Target }`
 - `Automation.ShellActionInput`: `{ type: "shell"; command: string }`
 - `Automation.Target`: `{ session: string; subagent?: unknown; model?: unknown } | { subagent: string; session?: unknown; model?: string }`
-- `Automation.Trigger`: `Automation.Trigger.At | Automation.Trigger.Every | Automation.Trigger.Cron | Automation.Trigger.Event` When it runs: { type: "at", at: "in 20 minutes" | "2026-10-27T09:00" }, { type: "every", every: "1 hour" } or { type: "cron", cron: "0 9 * * 1-5" }, each with an optional tz. Or { type: "event", server, event, args? } for a connected MCP server advertising push delivery.
+- `Automation.Trigger`: `Automation.Trigger.At | Automation.Trigger.Every | Automation.Trigger.Cron | Automation.Trigger.Event` Когда запускается: { type: "at", at: "in 20 minutes" | "2026-10-27T09:00" }, { type: "every", every: "1 hour" } или { type: "cron", cron: "0 9 * * 1-5" }, каждый с необязательным tz. Или { type: "event", server, event, args? } для подключённого MCP-сервера, объявившего push-доставку.
 - `Automation.Trigger.At`: `{ type: "at"; at: string; tz?: string }`
 - `Automation.Trigger.Cron`: `{ type: "cron"; cron: string; tz?: string }`
 - `Automation.Trigger.Event`: `{ type: "event"; server: string; event: string; args?: Record<string, unknown> }`

@@ -8,7 +8,7 @@ export const TTL = Duration.seconds(120)
 
 /** The error a Code Mode script reports when a server handoff refuses to start it. */
 export const REFUSED =
-  "The server is restarting, so this Code Mode script was not started. Run it again after the restart."
+  "Сервер перезапускается, поэтому этот сценарий Code Mode не был запущен. Запустите его снова после перезапуска."
 
 /**
  * "This server is handing its Code Mode scripts to the next one." Set by the persistent PTY handoff endpoint whether

@@ -16,12 +16,12 @@ export const name = "cancel"
 export const Input = Schema.Struct({
   ids: Schema.Array(Schema.String)
     .check(Schema.isMinLength(1))
-    .annotate({ description: "Ids of the background work to cancel." }),
+    .annotate({ description: "ID фоновой работы для отмены." }),
 })
 
 const description = [
-  "Cancel background work by the id from its <background-result> tag or the call that started it.",
-  "A cancelled job sends no <background-result>; this call's result is the last word on it.",
+  "Отменяет фоновую работу по ID из тега <background-result> или из вызова, который её запустил.",
+  "Отменённая задача не отправляет <background-result>; результат этого вызова — последнее слово о ней.",
 ].join(" ")
 
 const lines = {

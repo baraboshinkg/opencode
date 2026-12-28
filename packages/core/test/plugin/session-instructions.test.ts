@@ -55,7 +55,7 @@ it.live("Effect plugins can put, list, and remove session instruction entries se
       expect.objectContaining({
         type: "system",
         text: [
-          'The context under "deploy-target" changed and supersedes the previous value:',
+          'Контекст с ключом "deploy-target" изменился и заменяет предыдущее значение:',
           '<context key="deploy-target">',
           "{",
           '  "region": "us-east-1"',
@@ -71,7 +71,7 @@ it.live("Effect plugins can put, list, and remove session instruction entries se
     const third = yield* prepareRequest(created.id)
     expect(third.entries.at(-1)?.message).toMatchObject({
       type: "system",
-      text: 'The context under "deploy-target" no longer applies. Disregard it.',
+      text: 'Контекст с ключом "deploy-target" больше не применяется. Игнорируйте его.',
     })
     expect(yield* sessions.inbox(created.id)).toEqual([])
 
@@ -190,7 +190,7 @@ it.live("Promise plugins can put, list, and remove session instruction entries s
     const second = yield* prepareRequest(created.id)
     expect(second.entries.at(-1)?.message).toMatchObject({
       type: "system",
-      text: 'The context under "team.guidelines" no longer applies. Disregard it.',
+      text: 'Контекст с ключом "team.guidelines" больше не применяется. Игнорируйте его.',
     })
     expect(yield* sessions.inbox(created.id)).toEqual([])
   }),

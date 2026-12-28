@@ -17,11 +17,11 @@ const ListOutput = Schema.Struct({ machines: Schema.Array(Machines.Info) })
 const FileInput = Schema.Struct({
   from: Schema.String.annotate({
     description:
-      "The file to read: a machine path such as `gpu:~/data.bin`, or on this server such as `/tmp/data.bin`.",
+      "Файл для чтения: путь на машине вроде `gpu:~/data.bin` или на этом сервере вроде `/tmp/data.bin`.",
   }),
   to: Schema.String.annotate({
     description:
-      "Where it goes: on a machine such as `pro:/srv/data.bin`, or on this server such as `/tmp/data.bin` (or `local:~/data.bin`). Its directory must exist; a file there is replaced.",
+      "Куда переместить или скопировать: на машине вроде `pro:/srv/data.bin` или на этом сервере вроде `/tmp/data.bin` (либо `local:~/data.bin`). Его каталог должен существовать; существующий там файл заменяется.",
   }),
 })
 const FileOutput = Schema.Struct({ from: Schema.String, to: Schema.String })
@@ -31,12 +31,12 @@ const Port = Schema.Struct({
   port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65_535 })),
 })
 const ForwardInput = Schema.Struct({
-  from: Port.annotate({ description: "The machine and loopback port to listen on" }),
-  to: Port.annotate({ description: "The machine and loopback port each connection reaches" }),
+  from: Port.annotate({ description: "Машина и loopback-порт для прослушивания" }),
+  to: Port.annotate({ description: "Машина и loopback-порт, куда достигает каждое подключение" }),
 })
 const ForwardOutput = Schema.Struct({ id: Schema.String })
 const UnforwardInput = Schema.Struct({
-  id: Schema.String.annotate({ description: "The id `machine.forward` returned" }),
+  id: Schema.String.annotate({ description: "id, возвращённый `machine.forward`" }),
 })
 const UnforwardOutput = Schema.Struct({ removed: Schema.Boolean })
 
@@ -193,12 +193,12 @@ export const Plugin = {
         editor.namespace({
           name: "machine",
           description:
-            "The other computers this server can work on. See which machines exist and which are connected, to pick one or to run the same thing on several. Use a machine by naming it in a path, such as `gpu:~/project`, for the file tools or as the shell tool's workdir. Copy or move a file between two machines, or between a machine and this server (an unprefixed path, or `local:...`), or map a port on one to a port on another. Two machines connect to each other directly for a transfer; a transfer with this server streams through the server.",
+            "Другие компьютеры, с которыми может работать этот сервер. Посмотрите, какие машины существуют и какие подключены, чтобы выбрать одну или выполнить одно и то же на нескольких. Используйте машину, именуя её в пути вроде `gpu:~/project` для файловых инструментов или как workdir инструмента shell. Копируйте или перемещайте файл между двумя машинами либо между машиной и этим сервером (путь без префикса или `local:...`), либо сопоставляйте порт одной машины с портом другой. Две машины соединяются напрямую для передачи; передача с этим сервером идёт через сервер.",
         })
         editor.add({
           name: "list",
           description:
-            "List the machines: each one's name (`id`) and `status`: `online` with its system, chip and worker version (`os`, `arch`, `version`), `offline`, `unpaired` while it is still waiting to join, or `incompatible` with the `reason` its worker was refused.",
+            "Перечисляет машины: имя (`id`) и `status` каждой: `online` с системой, чипом и версией worker (`os`, `arch`, `version`), `offline`, `unpaired`, пока машина ждёт подключения, либо `incompatible` с `reason`, почему worker отклонён.",
           input: Schema.Struct({}),
           output: ListOutput,
           options: { namespace: "machine", codemode: { idempotent: true } },
@@ -207,7 +207,7 @@ export const Plugin = {
         editor.add({
           name: "copy",
           description:
-            "Copy one file between two machines, or between a machine and this server. A path names a machine (`gpu:~/data.bin`) or this server (`/tmp/data.bin`, `local:~/data.bin`); two machines transfer directly, while a transfer with this server streams through the server. Only single files, not directories.",
+            "Копирует один файл между двумя машинами либо между машиной и этим сервером. Путь именует машину (`gpu:~/data.bin`) или этот сервер (`/tmp/data.bin`, `local:~/data.bin`); две машины передают напрямую, а передача с этим сервером идёт через сервер. Только отдельные файлы, не каталоги.",
           input: FileInput,
           output: FileOutput,
           options: { namespace: "machine", codemode: true },
@@ -216,7 +216,7 @@ export const Plugin = {
         editor.add({
           name: "move",
           description:
-            "Move one file between two machines, or between a machine and this server. A path names a machine (`gpu:~/data.bin`) or this server (`/tmp/data.bin`, `local:~/data.bin`); two machines transfer directly, while a transfer with this server streams through the server. The source is removed once the copy is written. Only single files, not directories.",
+            "Перемещает один файл между двумя машинами либо между машиной и этим сервером. Путь именует машину (`gpu:~/data.bin`) или этот сервер (`/tmp/data.bin`, `local:~/data.bin`); две машины передают напрямую, а передача с этим сервером идёт через сервер. Источник удаляется после записи копии. Только отдельные файлы, не каталоги.",
           input: FileInput,
           output: FileOutput,
           options: { namespace: "machine", codemode: true },
@@ -225,7 +225,7 @@ export const Plugin = {
         editor.add({
           name: "forward",
           description:
-            "Map a loopback port on one machine to a loopback port on another: each connection to `from` reaches `to`, directly between the two machines, until `machine.unforward` or either machine disconnects. Returns the forward's id.",
+            "Сопоставляет loopback-порт одной машины с loopback-портом другой: каждое подключение к `from` достигает `to` напрямую между машинами, пока не вызван `machine.unforward` или одна из машин не отключится. Возвращает id перенаправления.",
           input: ForwardInput,
           output: ForwardOutput,
           options: { namespace: "machine", codemode: true },
@@ -248,7 +248,7 @@ export const Plugin = {
         })
         editor.add({
           name: "unforward",
-          description: "End a forward `machine.forward` started.",
+          description: "Завершает перенаправление, запущенное `machine.forward`.",
           input: UnforwardInput,
           output: UnforwardOutput,
           options: { namespace: "machine", codemode: true },

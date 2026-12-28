@@ -1127,7 +1127,7 @@ declare module "opencode:plugin" {
     args?: unknown
   }
 
-  /** What it does: { type: "prompt", prompt, to? } sends a prompt; { type: "code", code, args? } runs Code Mode; { type: "shell", command } runs a fixed shell command. */
+  /** Что делает: { type: "prompt", prompt, to? } отправляет промпт; { type: "code", code, args? } запускает Code Mode; { type: "shell", command } запускает фиксированную команду оболочки. */
   export type AutomationActionInput = AutomationPromptActionInput | AutomationCodeActionInput | AutomationShellActionInput
 
   export type AutomationActionPrompt = {
@@ -1147,7 +1147,7 @@ declare module "opencode:plugin" {
     args?: unknown
   }
 
-  /** A duration such as "90 seconds", "5 minutes" or "2 hours". */
+  /** Длительность, например "90 seconds", "5 minutes" или "2 hours". */
   export type AutomationDuration = string
 
   export type AutomationID = string
@@ -1202,7 +1202,7 @@ declare module "opencode:plugin" {
     model?: string
   }
 
-  /** When it runs: { type: "at", at: "in 20 minutes" | "2026-10-27T09:00" }, { type: "every", every: "1 hour" } or { type: "cron", cron: "0 9 * * 1-5" }, each with an optional tz. Or { type: "event", server, event, args? } for a connected MCP server advertising push delivery. */
+  /** Когда запускается: { type: "at", at: "in 20 minutes" | "2026-10-27T09:00" }, { type: "every", every: "1 hour" } или { type: "cron", cron: "0 9 * * 1-5" }, каждый с необязательным tz. Или { type: "event", server, event, args? } для подключённого MCP-сервера, объявившего push-доставку. */
   export type AutomationTrigger = AutomationTriggerAt | AutomationTriggerEvery | AutomationTriggerCron | AutomationTriggerEvent
 
   export type AutomationTrigger1 = AutomationTriggerAt | AutomationTriggerEvery | AutomationTriggerCron | AutomationTriggerEvent

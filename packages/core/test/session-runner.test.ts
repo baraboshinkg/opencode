@@ -1789,7 +1789,7 @@ describe("SessionRunnerLLM", () => {
       expect(s.requests[1]?.toolChoice).toBeUndefined()
       expect(s.requests[1]?.messages.at(-1)).toMatchObject({
         role: "assistant",
-        content: [{ type: "text", text: expect.stringContaining("last step") }],
+        content: [{ type: "text", text: expect.stringContaining("последний шаг") }],
       })
       expect(
         (yield* recordedEventTypes(sessionID)).filter(
@@ -2240,8 +2240,8 @@ describe("SessionRunnerLLM", () => {
     const build = Agent.ID.make("build")
     const orchestrator = Agent.ID.make("orchestrator")
     const leftPlan =
-      "You are no longer the Plan agent. Stop following the instructions you were given as the Plan agent. Keep following anything the user asked for."
-    const enteredPlan = "You are the Plan agent. Follow these instructions while you are the Plan agent:\n\nPlan rules"
+      "Вы больше не агент Plan. Перестаньте следовать инструкциям, которые получили как агент Plan. Продолжайте следовать всему, что просил пользователь."
+    const enteredPlan = "Вы — агент Plan. Следуйте этим инструкциям, пока вы агент Plan:\n\nPlan rules"
 
     const defineAgents = Effect.fnUntraced(function* (rules = "Plan rules") {
       const agent = yield* Agent.Service
@@ -2329,7 +2329,7 @@ describe("SessionRunnerLLM", () => {
       yield* s.runPrompt("Second")
 
       expect(systemTexts(s.requests[1]!)).toEqual([
-        "Your instructions as the Plan agent changed. These replace the previous ones:\n\nNew plan rules",
+        "Ваши инструкции как агента Plan изменились. Они заменяют предыдущие:\n\nNew plan rules",
       ])
     })
 
@@ -2347,7 +2347,7 @@ describe("SessionRunnerLLM", () => {
       yield* select(s, plan)
       yield* s.runPrompt("First")
       expect(prompt(s.requests[0])).toContain("Plan rules")
-      expect(prompt(s.requests[0])).not.toContain("You are the Plan agent")
+      expect(prompt(s.requests[0])).not.toContain("Вы — агент Plan")
 
       // Editing only the unselected text sends nothing while the agent is still selected.
       yield* define("You have left Plan mode")
@@ -2473,7 +2473,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.resume
 
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
-      expect.stringContaining("# Delegation"),
+      expect.stringContaining("# Делегирование"),
       gptIdentity,
       "Initial context",
     ])
@@ -2498,7 +2498,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.resume
 
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
-      expect.stringContaining("# Delegation"),
+      expect.stringContaining("# Делегирование"),
       gptIdentity,
       "Initial context",
     ])
@@ -2702,7 +2702,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[1]?.messages.at(1)?.content).toEqual([
       Expected.text(
         [
-          'The context under "deploy-target" changed and supersedes the previous value:',
+          'Контекст с ключом "deploy-target" изменился и заменяет предыдущее значение:',
           '<context key="deploy-target">',
           "{",
           '  "region": "us-east-1"',
@@ -2719,7 +2719,7 @@ describe("SessionRunnerLLM", () => {
 
     expect(messageRoles(s.requests[2])).toEqual(["user", "system", "user", "system", "user"])
     expect(s.requests[2]?.messages.at(-2)?.content).toEqual([
-      Expected.text('The context under "deploy-target" no longer applies. Disregard it.'),
+      Expected.text('Контекст с ключом "deploy-target" больше не применяется. Игнорируйте его.'),
     ])
     expect(yield* contextEntries.list(sessionID)).toEqual([])
   })
@@ -2735,7 +2735,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[1]?.messages.at(1)?.content).toEqual([
       Expected.text(
         [
-          'The context under "nullable" changed and supersedes the previous value:',
+          'Контекст с ключом "nullable" изменился и заменяет предыдущее значение:',
           '<context key="nullable">',
           "null",
           "</context>",
@@ -2875,7 +2875,7 @@ describe("SessionRunnerLLM", () => {
     const catalogOf = (request: LLMRequest | undefined) =>
       request?.system.map((part) => part.text).find((text) => text.includes("# Code Mode")) ?? ""
     const updates = (request: LLMRequest | undefined) =>
-      request ? systemTexts(request).filter((text) => text.startsWith("Code Mode catalog updated")) : []
+      request ? systemTexts(request).filter((text) => text.startsWith("Каталог Code Mode обновлён")) : []
     yield* register("alpha", 12)
     yield* s.runPrompt("First")
     expect(catalogOf(s.requests.at(-1))).toContain("\n- alpha\n")
@@ -2883,7 +2883,7 @@ describe("SessionRunnerLLM", () => {
     const beta = yield* register("beta", 1)
     yield* s.runPrompt("Second")
     expect(updates(s.requests.at(-1))).toEqual([
-      "Code Mode catalog updated.\n\nAdded or updated namespaces (replaces any earlier entry):\n- beta",
+      "Каталог Code Mode обновлён.\n\nДобавлены или обновлены пространства имён (заменяет прежнюю запись):\n- beta",
     ])
     // The next step rebuilds the same catalog and has nothing to say.
     yield* s.runPrompt("Again")
@@ -2892,7 +2892,7 @@ describe("SessionRunnerLLM", () => {
     yield* Scope.close(beta, Exit.void)
     yield* s.runPrompt("Third")
     expect(updates(s.requests.at(-1)).at(-1)).toBe(
-      "Code Mode catalog updated.\n\nNamespaces no longer available (do not call): `beta`.",
+      "Каталог Code Mode обновлён.\n\nПространства имён больше недоступны (не вызывайте): `beta`.",
     )
 
     // A tool the catalog doesn't list changes nothing the model sees.
@@ -2967,7 +2967,7 @@ describe("SessionRunnerLLM", () => {
       expect((yield* s.messages).some((message) => message.type === "compaction")).toBe(false)
       yield* active.finish
 
-      expect(userTexts(s.requests[1]).at(-1)).toContain("Summarize only what the user and the assistant said and did")
+      expect(userTexts(s.requests[1]).at(-1)).toContain("Обобщайте только то, что сказали и сделали пользователь и ассистент")
       expect(s.requests).toHaveLength(3)
       expect(userTexts(s.requests[1])).not.toContain("STEER_A")
       expect(userTexts(s.requests[1])).not.toContain("STEER_B")
@@ -3006,7 +3006,7 @@ describe("SessionRunnerLLM", () => {
     yield* Fiber.join(run)
 
     expect(s.requests).toHaveLength(3)
-    expect(userTexts(s.requests[1]).at(-1)).toContain("Summarize only what the user and the assistant said and did")
+    expect(userTexts(s.requests[1]).at(-1)).toContain("Обобщайте только то, что сказали и сделали пользователь и ассистент")
     expect(s.requests[1].messages.some((message) => message.role === "tool")).toBe(true)
     expect(userTexts(s.requests[2]).slice(-2)).toEqual(["STEER_A", "STEER_B"])
     expect(yield* s.inbox).toEqual([])
@@ -3029,7 +3029,7 @@ describe("SessionRunnerLLM", () => {
     yield* Deferred.succeed(release, undefined)
     yield* Fiber.join(run)
     expect(s.requests).toHaveLength(3)
-    expect(userTexts(s.requests[1]).at(-1)).toContain("Summarize only what the user and the assistant said and did")
+    expect(userTexts(s.requests[1]).at(-1)).toContain("Обобщайте только то, что сказали и сделали пользователь и ассистент")
     expect(userTexts(s.requests[2]).slice(-2)).toEqual(["STEER_A", "STEER_B"])
     expect(yield* s.inbox).toEqual([])
   })
@@ -3073,7 +3073,7 @@ describe("SessionRunnerLLM", () => {
 
       expect(s.requests).toHaveLength(outcome === "cancelled" ? 2 : 3)
       if (outcome === "failed") {
-        expect(userTexts(s.requests[1]).at(-1)).toContain("Summarize only what the user and the assistant said and did")
+        expect(userTexts(s.requests[1]).at(-1)).toContain("Обобщайте только то, что сказали и сделали пользователь и ассистент")
         expect((yield* s.messages).find((message) => message.id === compact.id)).toMatchObject({
           status: "failed",
           error: { type: "provider.invalid-request", message: "summary unavailable" },
@@ -3098,7 +3098,7 @@ describe("SessionRunnerLLM", () => {
     const summary = yield* s.llm.gate()
     const compact = yield* s.session.compact({ sessionID })
     yield* summary.started
-    expect(userTexts(s.requests[1]).at(-1)).toContain("Summarize only what the user and the assistant said and did")
+    expect(userTexts(s.requests[1]).at(-1)).toContain("Обобщайте только то, что сказали и сделали пользователь и ассистент")
     expect((yield* s.inbox).map((item) => item.id)).toEqual([first.id, second.id])
     yield* s.session.interrupt(sessionID)
     yield* s.session.wait(sessionID)
@@ -3138,7 +3138,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.resume
     expect(s.requests).toHaveLength(3)
     expect(userTexts(s.requests[0])).toEqual(["STEER_A"])
-    expect(userTexts(s.requests[1]).at(-1)).toContain("Summarize only what the user and the assistant said and did")
+    expect(userTexts(s.requests[1]).at(-1)).toContain("Обобщайте только то, что сказали и сделали пользователь и ассистент")
     expect(userTexts(s.requests[2]).at(-1)).toBe("STEER_B")
     expect(
       (yield* recordedEventTypes(sessionID)).filter(
@@ -3475,7 +3475,7 @@ describe("SessionRunnerLLM", () => {
 
           expect(s.requests).toHaveLength(2)
           expect(s.requests[1].messages.slice(0, -1)).toEqual([...s.requests[0].messages])
-          expect(userTexts(s.requests[1]).at(-1)).toContain("did not fill in the required summary template")
+          expect(userTexts(s.requests[1]).at(-1)).toContain("не заполнил требуемый шаблон резюме")
           expect(s.requests.every((request) => request.toolChoice === undefined)).toBe(true)
           expect(s.executions).toEqual([])
           expect(JSON.stringify(yield* s.messages)).not.toContain("rejected-summary-state")
@@ -4212,7 +4212,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[2].toolChoice).toBeUndefined()
     expect(s.requests[2].messages.at(-1)).not.toMatchObject({
       role: "assistant",
-      content: [{ type: "text", text: expect.stringContaining("last step") }],
+      content: [{ type: "text", text: expect.stringContaining("последний шаг") }],
     })
     expect(s.executions).toEqual(["continue"])
     expect(JSON.stringify(s.requests[2].messages)).toContain("first")
@@ -6773,14 +6773,14 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[1]?.messages.slice(0, s.requests[0]!.messages.length)).toEqual([...s.requests[0]!.messages])
     expect(s.requests[1]?.messages.at(-1)).toMatchObject({
       role: "assistant",
-      content: [{ type: "text", text: expect.stringContaining("last step") }],
+      content: [{ type: "text", text: expect.stringContaining("последний шаг") }],
     })
     expect(s.executions).toEqual(["done"])
     expect(yield* s.context).toMatchObject([
       Expected.user("Finish at the limit"),
       Expected.assistant({}, [Expected.completedTool({ id: "call-terminal" }, {})]),
       Expected.assistant({}, [
-        Expected.failedTool({ id: "call-forbidden" }, { error: { message: expect.stringContaining("last step") } }),
+        Expected.failedTool({ id: "call-forbidden" }, { error: { message: expect.stringContaining("последний шаг") } }),
       ]),
     ])
   })
@@ -6840,7 +6840,7 @@ describe("SessionRunnerLLM", () => {
       Expected.user("Return structured result at the limit"),
       Expected.assistant({}, [Expected.completedTool({ id: "call-work" }, {})]),
       Expected.assistant({}, [
-        Expected.failedTool({ id: "call-blocked" }, { error: { message: expect.stringContaining("last step") } }),
+        Expected.failedTool({ id: "call-blocked" }, { error: { message: expect.stringContaining("последний шаг") } }),
         Expected.completedTool({ id: "call-output" }, {}),
       ]),
     ])
@@ -6870,13 +6870,13 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[1]?.tools).not.toEqual([])
     expect(s.requests[1]?.messages.at(-1)).not.toMatchObject({
       role: "assistant",
-      content: [{ type: "text", text: expect.stringContaining("last step") }],
+      content: [{ type: "text", text: expect.stringContaining("последний шаг") }],
     })
     expect(s.requests[2]?.toolChoice).toBeUndefined()
     expect(s.requests[2]?.tools).toEqual(s.requests[1]?.tools)
     expect(s.requests[2]?.messages.at(-1)).toMatchObject({
       role: "assistant",
-      content: [{ type: "text", text: expect.stringContaining("last step") }],
+      content: [{ type: "text", text: expect.stringContaining("последний шаг") }],
     })
     expect(s.executions).toEqual(["before", "after"])
   })
@@ -7505,7 +7505,7 @@ describe("SessionRunnerLLM", () => {
   for (const type of ["text", "reasoning"] as const) {
     scenario(`continues ${type} after an output token limit`, function* (s) {
       const nudge =
-        "Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat yourself. Break the remaining work into smaller pieces."
+        "Ваш последний ответ достиг лимита output-токенов (причина остановки: length). Не извиняйтесь, не пересказывайте и не повторяйте себя. Разбейте оставшуюся работу на меньшие части."
       const partial =
         type === "text"
           ? [
@@ -7559,7 +7559,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Large prompt")
 
     expect(s.requests).toHaveLength(3)
-    expect(userTexts(s.requests[1]).at(-1)).toContain("Summarize only what the user and the assistant said and did")
+    expect(userTexts(s.requests[1]).at(-1)).toContain("Обобщайте только то, что сказали и сделали пользователь и ассистент")
     expect((yield* s.messages).filter((message) => message.type === "compaction")).toMatchObject([
       { status: "completed" },
     ])
@@ -7997,13 +7997,13 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[1]?.tools.map((tool) => tool.name)).toContain("echo")
     expect(s.requests[1]?.messages.at(-1)).not.toMatchObject({
       role: "assistant",
-      content: [{ type: "text", text: expect.stringContaining("last step") }],
+      content: [{ type: "text", text: expect.stringContaining("последний шаг") }],
     })
     expect(s.requests[2]?.toolChoice).toBeUndefined()
     expect(s.requests[2]?.tools).toEqual(s.requests[1]?.tools)
     expect(s.requests[2]?.messages.at(-1)).toMatchObject({
       role: "assistant",
-      content: [{ type: "text", text: expect.stringContaining("last step") }],
+      content: [{ type: "text", text: expect.stringContaining("последний шаг") }],
     })
     expect(s.executions).toEqual(["recovered"])
     const eventTypes = yield* recordedEventTypes(sessionID)
@@ -8404,7 +8404,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[1]?.toolChoice).toBeUndefined()
     expect(s.requests[1]?.messages.at(-1)).toMatchObject({
       role: "assistant",
-      content: [{ type: "text", text: expect.stringContaining("last step") }],
+      content: [{ type: "text", text: expect.stringContaining("последний шаг") }],
     })
     expect((yield* recordedEventTypes(sessionID)).filter((type) => type === "session.tool.failed.2")).toHaveLength(2)
   })

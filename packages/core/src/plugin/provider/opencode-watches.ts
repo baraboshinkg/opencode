@@ -40,7 +40,7 @@ export const WINDOW_LIMIT = 5
 export const PROMPT_LIMIT = 20
 /** What the agent reads with the last update that wakes it before the limits, and with each one held. */
 const PAUSED =
-  "Further updates won't wake this session until the user's next prompt. If you're waiting on one, tell the user."
+  "Дальнейшие обновления не разбудят эту сессию до следующего сообщения пользователя. Если вы ждёте обновления, сообщите пользователю."
 // The stored wakes since the prompt and their times; a count stored before the window reads as none.
 const decodeWakes = Schema.decodeUnknownOption(
   Schema.Struct({ count: Schema.Number, at: Schema.Array(Schema.Number), last: Schema.optional(Schema.Number) }),
@@ -292,37 +292,37 @@ export const make = Effect.fnUntraced(function* (ctx: Context, http: HttpClient.
       editor.namespace({
         name: namespace,
         description:
-          "Watch Slack threads, GitHub pull requests, issues, commits and Actions runs, and the workspace's MCP servers' events through OpenCode Console. The session wakes on its own when they change. A pull request it opened wakes it when a check fails and once when all have finished, so don't wait on CI with `gh pr checks --watch`, `gh run watch` or `sleep`.",
+          "Наблюдает за ветками Slack, pull request, задачами, коммитами и запусками Actions GitHub, а также за событиями MCP-серверов рабочего пространства через OpenCode Console. Сессия пробуждается сама при изменениях. Pull request, созданный сессией, пробуждает её при сбое проверки и один раз, когда все проверки завершены, поэтому не ждите CI через `gh pr checks --watch`, `gh run watch` или `sleep`.",
       })
       editor.add({
         name: "watch",
         description:
-          "Wake this session when a Slack thread or a GitHub pull request, issue, commit or Actions run gets a reply or changes status, or one of the workspace's MCP servers sends an event `events` lists. Slack and GitHub writes through OpenCode Console, `gh pr create` and `git push` are already watched, a pull request's checks included, so don't watch what you just made (the session is told if Console refuses). Use it for anything else, such as a deploy's Actions run, `gh workflow run` or a link the user shared. People often answer a Slack post in the channel rather than its thread, so after each top-level post the channel's new top-level messages are watched for 15 minutes too. The session wakes with the update, so don't poll. Calling `watch` again for the same target, or the same server, event and arguments, updates the existing watch and returns its ID with a renewed expiry instead of creating another. `unattended: true` on an existing watch applies immediately; the flag belongs to that watch ID, so omitting it or passing false on a later call leaves it unchanged.",
+          "Пробуждает эту сессию, когда в ветке Slack или GitHub pull request, задаче, коммите или запуске Actions появляется ответ либо меняется статус, либо MCP-сервер рабочего пространства отправляет событие из списка `events`. Записи Slack и GitHub через OpenCode Console, `gh pr create` и `git push` уже отслеживаются, включая проверки pull request, поэтому не отслеживайте то, что только что сделали (сессия узнает, если Console откажет). Используйте для всего остального, например запуска Actions при деплое, `gh workflow run` или ссылки от пользователя. Люди часто отвечают на пост Slack в канале, а не в ветке, поэтому после каждого верхнеуровневого поста новые верхнеуровневые сообщения канала тоже отслеживаются 15 минут. Сессия пробуждается с обновлением, поэтому не опрашивайте. Повторный вызов `watch` для той же цели или того же сервера, события и аргументов обновляет существующее наблюдение и возвращает его ID с продлённым сроком вместо создания нового. `unattended: true` для существующего наблюдения применяется сразу; флаг принадлежит этому ID наблюдения, поэтому его опускание или false в следующем вызове оставляет значение без изменений.",
         input: Schema.Struct({
           target: Schema.optional(
             Schema.String.annotate({
               description:
-                "A Slack message or thread link, a GitHub pull request, issue, commit or Actions run link, owner/repo#123, or owner/repo@<full commit SHA>",
+                "Ссылка на сообщение или ветку Slack, ссылка на GitHub pull request, задачу, коммит или запуск Actions, owner/repo#123 либо owner/repo@<полный SHA коммита>",
             }),
           ),
           server: Schema.optional(
-            Schema.String.annotate({ description: "Instead of target: the server of an event type `events` lists" }),
+            Schema.String.annotate({ description: "Вместо target: сервер типа события из списка `events`" }),
           ),
-          event: Schema.optional(Schema.String.annotate({ description: "The event type's name, with server" })),
+          event: Schema.optional(Schema.String.annotate({ description: "Имя типа события вместе с сервером" })),
           arguments: Schema.optional(
             Schema.Record(Schema.String, Schema.Unknown).annotate({
-              description: "The event type's arguments, as its input schema describes",
+              description: "Аргументы типа события, как описано в его входной схеме",
             }),
           ),
           minutes: Schema.optional(
             Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_MINUTES })).annotate({
-              description: "How long to watch from now, in minutes; the event type's own default otherwise",
+              description: "Сколько минут наблюдать с текущего момента; иначе значение типа события по умолчанию",
             }),
           ),
           unattended: Schema.optional(
             Schema.Boolean.annotate({
               description:
-                "For a session whose job is to keep handling a stream unattended, such as a router: its updates keep waking the session past 20 since the user's last prompt, though never more than 5 in 10 minutes. On an existing watch, setting it applies immediately and it stays set for that watch; omitting it or passing false on a later call leaves the existing setting unchanged",
+                "Для сессии, задача которой — обслуживать поток без присутствия пользователя, например маршрутизатора: её обновления продолжают пробуждать сессию сверх 20 после последнего промпта пользователя, но не более 5 за 10 минут. Для существующего наблюдения значение применяется сразу и остаётся установленным для этого наблюдения; опускание или false в следующем вызове оставляет настройку без изменений",
             }),
           ),
         }),
@@ -356,7 +356,7 @@ export const make = Effect.fnUntraced(function* (ctx: Context, http: HttpClient.
       editor.add({
         name: "unwatch",
         description:
-          "Stop a watch this session keeps, by the ID `watches` lists, when the user asks. Watches end on their own and finished pull requests wind down by themselves, so don't unwatch to tidy up or quiet updates.",
+          "Останавливает наблюдение этой сессии по ID из списка `watches`, когда пользователь просит. Наблюдения завершаются сами, а завершённые pull request постепенно закрываются самостоятельно, поэтому не вызывайте unwatch для порядка или тишины обновлений.",
         input: Schema.Struct({ id: Schema.String }),
         output: Schema.Struct({ id: Schema.String, removed: Schema.Boolean }),
         options: { namespace, codemode: true },
@@ -372,7 +372,7 @@ export const make = Effect.fnUntraced(function* (ctx: Context, http: HttpClient.
       })
       editor.add({
         name: "watches",
-        description: "List what this session watches, with each watch's ID and when it ends.",
+        description: "Перечисляет наблюдения этой сессии с ID каждого и временем окончания.",
         input: Schema.Struct({}),
         output: Schema.Struct({ watches: Schema.Array(Watch) }),
         options: { namespace, codemode: true },
@@ -393,7 +393,7 @@ export const make = Effect.fnUntraced(function* (ctx: Context, http: HttpClient.
       editor.add({
         name: "events",
         description:
-          "List the event types `watch` can follow on the workspace's MCP servers, with each one's server, name, description and input schema.",
+          "Перечисляет типы событий, за которыми `watch` может следить на MCP-серверах рабочего пространства, с сервером, именем, описанием и входной схемой каждого.",
         input: Schema.Struct({}),
         output: EventTypeList,
         options: { namespace, codemode: true },

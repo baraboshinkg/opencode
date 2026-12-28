@@ -8,10 +8,12 @@ import { Project } from "@opencode/schema/project"
 import { Session } from "@opencode/schema/session"
 import type { Tool } from "@opencode/schema/tool"
 import { Database } from "../database/database.js"
+import { SessionBlob } from "./blob.js"
 import { SessionHistory } from "./history.js"
 import { SessionMessage } from "./message.js"
 import { SessionSearchIndex } from "./search-index.js"
 import { SessionMessageTable, SessionTable } from "./sql.js"
+import { SessionStored } from "./stored.js"
 
 type DatabaseService = Database.Interface["db"]
 
@@ -58,7 +60,19 @@ export class MessageNotFoundError extends Schema.TaggedError<MessageNotFoundErro
   }
 }
 
-export type Error = IndexUnavailableError | SessionNotFoundError | MessageNotFoundError
+export class MaterialNotFoundError extends Schema.TaggedError<MaterialNotFoundError>()(
+  "SessionSearch.MaterialNotFoundError",
+  {
+    sessionID: Session.ID,
+    ref: Schema.String,
+  },
+) {
+  override get message() {
+    return `Оригинальный материал ${this.ref} недоступен в сессии ${this.sessionID}`
+  }
+}
+
+export type Error = IndexUnavailableError | SessionNotFoundError | MessageNotFoundError | MaterialNotFoundError
 
 export const SessionSummary = Schema.Struct({
   sessionID: Session.ID,
@@ -100,14 +114,33 @@ export const CallDetail = Schema.Struct({
 })
 export type CallDetail = typeof CallDetail.Type
 
+export const ReadFile = Schema.Struct({
+  name: Schema.String.pipe(optional),
+  mime: Schema.String,
+  bytes: Schema.Int.pipe(optional),
+  width: Schema.Int.pipe(optional),
+  height: Schema.Int.pipe(optional),
+  ref: SessionStored.Ref.pipe(optional),
+})
+export type ReadFile = typeof ReadFile.Type
+
 export const ReadMessage = Schema.Struct({
   messageID: SessionMessage.ID,
   type: Schema.String,
   time: Schema.String,
   text: Schema.String.pipe(optional),
   calls: Schema.Array(Schema.Union([Schema.String, CallDetail])).pipe(optional),
+  files: Schema.Array(ReadFile).pipe(optional),
 })
 export type ReadMessage = typeof ReadMessage.Type
+
+export const ReadMedia = Schema.Struct({
+  ref: SessionStored.Ref,
+  mime: Schema.String,
+  bytes: Schema.Int,
+  name: Schema.String.pipe(optional),
+})
+export type ReadMedia = typeof ReadMedia.Type
 
 // The cursors come before messages, so they survive when a long page is cut at the tool output limit.
 export const ReadOutput = Schema.Struct({
@@ -115,6 +148,7 @@ export const ReadOutput = Schema.Struct({
   older: SessionMessage.ID.pipe(optional),
   newer: SessionMessage.ID.pipe(optional),
   messages: Schema.Array(ReadMessage),
+  media: ReadMedia.pipe(optional),
 })
 export type ReadOutput = typeof ReadOutput.Type
 
@@ -135,11 +169,19 @@ export interface ReadInput {
   readonly direction?: "around" | "before" | "after"
   readonly limit?: number
   readonly full?: boolean
+  readonly ref?: SessionStored.Ref
 }
 
 export interface Interface {
   readonly search: (input?: SearchInput) => Effect.Effect<SearchOutput, IndexUnavailableError>
-  readonly read: (input: ReadInput) => Effect.Effect<ReadOutput, SessionNotFoundError | MessageNotFoundError>
+  readonly read: (input: ReadInput) => Effect.Effect<
+    ReadOutput,
+    SessionNotFoundError | MessageNotFoundError | MaterialNotFoundError
+  >
+  readonly readOriginal: (input: {
+    readonly sessionID: Session.ID
+    readonly ref: SessionStored.Ref
+  }) => Effect.Effect<{ readonly output: ReadOutput; readonly data: string }, SessionNotFoundError | MaterialNotFoundError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionSearch") {}
@@ -155,11 +197,19 @@ export const layer = Layer.effect(
       return yield* searchSessions(db, { ...input, query })
     })
 
+    const readOriginal = Effect.fn("SessionSearch.readOriginal")(function* (input: {
+      readonly sessionID: Session.ID
+      readonly ref: SessionStored.Ref
+    }) {
+      return yield* readOriginalSession(db, input)
+    })
+
     const read = Effect.fn("SessionSearch.read")(function* (input: ReadInput) {
+      if (input.ref !== undefined) return (yield* readOriginal({ sessionID: input.sessionID, ref: input.ref })).output
       return yield* readSession(db, input)
     })
 
-    return Service.of({ search, read })
+    return Service.of({ search, read, readOriginal })
   }),
 )
 
@@ -396,6 +446,37 @@ const readSession = Effect.fnUntraced(function* (
   )
 })
 
+/** Reads original bytes for a `media:<hash>` reference owned by the requested session only. */
+const readOriginalSession = Effect.fnUntraced(function* (
+  db: DatabaseService,
+  input: { readonly sessionID: Session.ID; readonly ref: SessionStored.Ref },
+): Effect.fn.Return<{ readonly output: ReadOutput; readonly data: string }, SessionNotFoundError | MaterialNotFoundError> {
+  const session = yield* db
+    .select()
+    .from(SessionTable)
+    .where(eq(SessionTable.id, input.sessionID))
+    .get()
+    .pipe(Effect.orDie)
+  if (!session) return yield* new SessionNotFoundError({ sessionID: input.sessionID })
+  const ref = Schema.is(SessionStored.Ref)(input.ref) ? input.ref : undefined
+  if (ref === undefined) return yield* new MaterialNotFoundError({ sessionID: input.sessionID, ref: String(input.ref) })
+  const blob = yield* SessionBlob.readRef(db, input.sessionID, ref)
+  if (!blob) return yield* new MaterialNotFoundError({ sessionID: input.sessionID, ref })
+  return {
+    output: {
+      session: toSummary(session),
+      messages: [],
+      media: {
+        ref,
+        mime: blob.mime,
+        bytes: Buffer.byteLength(blob.data),
+        ...(blob.name === undefined ? {} : { name: blob.name }),
+      },
+    },
+    data: Buffer.from(blob.data).toString("base64"),
+  }
+})
+
 type DecodedRow = {
   readonly row: typeof SessionMessageTable.$inferSelect
   readonly message: SessionMessage.MediaInfo
@@ -453,18 +534,37 @@ function formatMessage(
     time: string
     text?: string
     calls?: Array<string | CallDetail>
+    files?: ReadFile[]
   } = {
     messageID: row.id,
     type: row.type,
     time: formatTime(row.time_created),
   }
 
-  if (
-    message.type === "user" ||
-    message.type === "synthetic" ||
-    message.type === "system" ||
-    message.type === "skill"
-  ) {
+  if (message.type === "user") {
+    const text = nonEmpty(message.text)
+    if (text !== undefined) base.text = text
+    const files = message.files?.map((file): ReadFile => {
+      const ref =
+        "uri" in file && typeof file.uri === "string" && file.uri.startsWith("media:") && Schema.is(SessionStored.Ref)(file.uri)
+          ? file.uri
+          : undefined
+      const bytes = "bytes" in file && typeof file.bytes === "number" ? file.bytes : undefined
+      const width = "width" in file && typeof file.width === "number" ? file.width : undefined
+      const height = "height" in file && typeof file.height === "number" ? file.height : undefined
+      return {
+        mime: file.mime,
+        ...(file.name === undefined ? {} : { name: file.name }),
+        ...(bytes === undefined ? {} : { bytes }),
+        ...(width === undefined ? {} : { width }),
+        ...(height === undefined ? {} : { height }),
+        ...(ref === undefined ? {} : { ref }),
+      }
+    })
+    if (files && files.length > 0) base.files = files
+    return base
+  }
+  if (message.type === "synthetic" || message.type === "system" || message.type === "skill") {
     const text = nonEmpty(message.text)
     if (text !== undefined) base.text = text
     return base

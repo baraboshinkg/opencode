@@ -16,44 +16,44 @@ import { Permission } from "../../permission.js"
 const Files = Schema.Record(Schema.String, Schema.String).pipe(optional)
 const Directory = Schema.String.pipe(optional).annotate({
   description:
-    "Folder to publish, such as a build's output. Dotfiles and node_modules are skipped. Pass this or files, not both.",
+    "Каталог для публикации, например вывод сборки. Dotfiles и node_modules пропускаются. Передайте этот параметр или files, но не оба.",
 })
 
 export const CreateToolInput = Schema.Struct({
-  title: Schema.String.annotate({ description: "Human-readable artifact title." }),
+  title: Schema.String.annotate({ description: "Читаемое человеком название артефакта." }),
   files: Files.annotate({
     description:
-      "UTF-8 file map keyed by relative path (for example index.html and assets/app.js). Pass this or directory, not both.",
+      "UTF-8 карта файлов по относительным путям (например, index.html и assets/app.js). Передайте этот параметр или directory, но не оба.",
   }),
   directory: Directory,
   entry: Schema.String.pipe(optional).annotate({
     description:
-      "Entry file path relative to the artifact root, or to the assets folder with artifact.json. Defaults to index.html, index.md, or the sole file.",
+      "Путь к точке входа относительно корня артефакта или каталога assets вместе с artifact.json. По умолчанию index.html, index.md или единственный файл.",
   }),
   provider: Schema.String.pipe(optional).annotate({
-    description: "Artifact provider ID to override the default provider for this request.",
+    description: "ID провайдера артефактов, чтобы переопределить провайдера по умолчанию для этого запроса.",
   }),
   visibility: Artifact.Visibility.pipe(optional).annotate({
-    description: "Who can open it: one of the provider's audiences. Defaults to the provider's default audience.",
+    description: "Кто может открыть: одна из аудиторий провайдера. По умолчанию аудитория провайдера по умолчанию.",
   }),
 })
 
 export const ReadToolInput = Schema.Struct({
-  id: Artifact.ID.annotate({ description: "Artifact ID (art_...) to read." }),
+  id: Artifact.ID.annotate({ description: "ID артефакта (art_...) для чтения." }),
 })
 
 export const UpdateToolInput = Schema.Struct({
-  id: Artifact.ID.annotate({ description: "Artifact ID (art_...) to update." }),
-  title: Schema.String.pipe(optional).annotate({ description: "Updated title, or omit to keep the current title." }),
+  id: Artifact.ID.annotate({ description: "ID артефакта (art_...) для обновления." }),
+  title: Schema.String.pipe(optional).annotate({ description: "Новое название; опустите, чтобы сохранить текущее." }),
   files: Files.annotate({
-    description: "Replacement UTF-8 file map keyed by relative path. Pass this or directory, not both.",
+    description: "Заменяющая UTF-8 карта файлов по относительным путям. Передайте этот параметр или directory, но не оба.",
   }),
   directory: Directory,
-  entry: Schema.String.pipe(optional).annotate({ description: "Updated entry file path." }),
+  entry: Schema.String.pipe(optional).annotate({ description: "Новый путь к точке входа." }),
 })
 
 export const DeleteToolInput = Schema.Struct({
-  id: Artifact.ID.annotate({ description: "Artifact ID (art_...) to delete." }),
+  id: Artifact.ID.annotate({ description: "ID артефакта (art_...) для удаления." }),
 })
 
 const DeleteToolOutput = Schema.Struct({
@@ -236,7 +236,7 @@ export const Plugin = {
         editor.add({
           name: "artifact_read",
           description:
-            "Read an artifact's metadata and file contents so you can inspect or update it. Binary files and text past 64 KiB a file or 256 KiB in all are listed in omitted with their byte size instead.",
+            "Читает метаданные и содержимое файлов артефакта, чтобы вы могли осмотреть или обновить его. Бинарные файлы и текст сверх 64 КиБ на файл или 256 КиБ всего перечисляются в omitted с размером в байтах.",
           input: ReadToolInput,
           output: Artifact.Content,
           options: { namespace: "opencode", codemode: { idempotent: true } },
@@ -258,7 +258,7 @@ export const Plugin = {
         editor.add({
           name: "artifact_update",
           description:
-            "Replace an existing artifact's files at the same ID and URL. Files a read listed in omitted are kept unless you send that path, and can be overwritten but not deleted; text files you were shown and leave out are removed. A directory is the whole artifact, so a file it no longer has is removed.",
+            "Заменяет файлы существующего артефакта с тем же ID и URL. Файлы, перечисленные при чтении в omitted, сохраняются, если вы не передадите этот путь, и могут быть перезаписаны, но не удалены; показанные текстовые файлы, которые вы опустили, удаляются. Каталог — это весь артефакт, поэтому отсутствующий в нём файл удаляется.",
           input: UpdateToolInput,
           output: Artifact.Info,
           options: { namespace: "opencode", codemode: true },
@@ -284,7 +284,7 @@ export const Plugin = {
 
         editor.add({
           name: "artifact_delete",
-          description: "Delete an artifact and remove its stored copy.",
+          description: "Удаляет артефакт и его сохранённую копию.",
           input: DeleteToolInput,
           output: DeleteToolOutput,
           options: { namespace: "opencode", codemode: true },

@@ -41,28 +41,28 @@ const lockFor = (directory: string) => {
 
 const description = (directory: string, skills: string) =>
   [
-    "Your personal workspace for helping this user across all projects and sessions. It persists between conversations and nothing in it is loaded automatically, so look here before asking the user something they may have told you before, and before redoing work.",
-    `- ${path.join(directory, "memory")}: what you know about the user and want to remember: preferences, people, accounts, decisions, corrections they gave you. Notes that only apply to one project go in a folder per project, ${path.join(directory, "memory", "projects", "<name>")}, named after the project. Rules every contributor should follow belong in the project's own AGENTS.md instead.`,
-    `- ${path.join(directory, "docs")}: documents you write or manage for the user.`,
-    `- ${path.join(directory, "scripts")}: reusable scripts you build for recurring tasks.`,
-    `- ${skills}: skills you write for the user's recurring workflows, one per ${path.join(skills, "<name>", "SKILL.md")} in the standard SKILL.md format. They load automatically as available skills across sessions.`,
-    "Read, write, reorganize and delete anything in it whenever it helps. Keep files small and well named so grep finds them. Don't use it for throwaway scratch work.",
+    "Ваше личное рабочее пространство для помощи пользователю во всех проектах и сессиях. Оно сохраняется между разговорами, и ничего из него не загружается автоматически, поэтому заглянуйте сюда перед тем, как спрашивать пользователя о том, что он мог уже говорить, и перед тем, как повторять работу.",
+    `- ${path.join(directory, "memory")}: то, что вы знаете о пользователе и хотите запомнить: предпочтения, люди, аккаунты, решения, исправления от пользователя. Заметки только об одном проекте кладите в папку проекта ${path.join(directory, "memory", "projects", "<name>")}, названную по проекту. Правила для всех участников должны быть в собственном AGENTS.md проекта.`,
+    `- ${path.join(directory, "docs")}: документы, которые вы пишете или ведёте для пользователя.`,
+    `- ${path.join(directory, "scripts")}: переиспользуемые скрипты для повторяющихся задач.`,
+    `- ${skills}: навыки для повторяющихся процессов пользователя, по одному ${path.join(skills, "<name>", "SKILL.md")} в стандартном формате SKILL.md. Они автоматически загружаются как доступные навыки во всех сессиях.`,
+    "Читайте, пишите, реорганизуйте и удаляйте что угодно в нём, когда это помогает. Держите файлы небольшими и хорошо названными, чтобы grep их находил. Не используйте его для временных черновиков.",
   ].join("\n")
 
 const maintenance = (
   directory: string,
   skills: string,
   transcripts: string,
-) => `Daily maintenance of your personal workspace. Nobody is watching; don't ask questions.
+) => `Ежедневное обслуживание вашего личного рабочего пространства. Никто не наблюдает; не задавайте вопросов.
 
-Your personal workspace is ${directory}, with memory/ (including memory/projects/<name>/ for notes that only apply to one project), docs/ and scripts/ folders, plus the skills you wrote for the user in ${skills}, one per <name>/SKILL.md, which load automatically. Below are the conversations the user had since the last run (user and assistant text only, long messages cut).
+Ваше личное рабочее пространство — ${directory}, с папками memory/ (включая memory/projects/<name>/ для заметок только об одном проекте), docs/ и scripts/, а также навыками, которые вы написали для пользователя, в ${skills}, по одному на <name>/SKILL.md, которые загружаются автоматически. Ниже — разговоры пользователя с прошлого запуска (только текст пользователя и ассистента, длинные сообщения усечены).
 
-1. Pick up anything worth remembering that isn't saved yet: preferences, facts about the user and the people and things in their life, decisions, corrections, recurring tasks. Put details that only apply to one project in memory/projects/<name>/, a folder named after the project; each conversation's directory tells you which project it came from. Skip one-off details and anything already saved.
-2. Update what changed and delete what's stale or wrong.
-3. Reorganize: merge duplicates, split files that grew too big, rename unclear files, keep the layout easy to grep.
-4. Keep skills accurate and working: fix steps, paths and commands that changed, and turn recurring workflows into skills.
+1. Заберите всё, что стоит запомнить и ещё не сохранено: предпочтения, факты о пользователе и людях и вещах в его жизни, решения, исправления, повторяющиеся задачи. Детали только об одном проекте кладите в memory/projects/<name>/, папку, названную по проекту; каталог каждого разговора показывает, из какого он проекта. Пропускайте разовые детали и уже сохранённое.
+2. Обновите изменившееся и удалите устаревшее или неверное.
+3. Реорганизуйте: объедините дубликаты, разделите слишком большие файлы, переименуйте неясные файлы, поддерживайте структуру удобной для grep.
+4. Поддерживайте навыки точными и рабочими: исправляйте изменившиеся шаги, пути и команды, превращайте повторяющиеся процессы в навыки.
 
-Work only inside ${directory} and ${skills}. Finish with a short summary of what you added, changed and removed.
+Работайте только внутри ${directory} и ${skills}. Завершите кратким обзором того, что вы добавили, изменили и удалили.
 
 <conversations>
 ${transcripts}

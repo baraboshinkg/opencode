@@ -16,31 +16,31 @@ import { Permission } from "../../permission.js"
 import { Worktree } from "../../worktree.js"
 
 export const RenameInput = Schema.Struct({
-  sessionID: Schema.optionalKey(Session.ID).annotate({ description: "Omit to rename the current session." }),
-  title: Schema.String.check(Schema.isMinLength(1)).annotate({ description: "New session title." }),
+  sessionID: Schema.optionalKey(Session.ID).annotate({ description: "Опустите, чтобы переименовать текущую сессию." }),
+  title: Schema.String.check(Schema.isMinLength(1)).annotate({ description: "Новый заголовок сессии." }),
 })
 
 const RenameOutput = Schema.Struct({ sessionID: Session.ID, title: Schema.String })
 
 export const MoveInput = Schema.Struct({
-  sessionID: Schema.optionalKey(Session.ID).annotate({ description: "Omit to move the current session." }),
-  directory: AbsolutePath.check(Schema.isMinLength(1)).annotate({
-    description: "Destination directory, relative to the target session's directory or absolute. Supports ~.",
+  sessionID: Schema.optionalKey(Session.ID).annotate({ description: "Опустите, чтобы переместить текущую сессию." }),
+  directory: Schema.String.annotate({
+    description: "Целевой каталог относительно каталога целевой сессии или абсолютный путь. Поддерживает ~.",
   }),
 })
 
 const MoveOutput = Schema.Struct({ sessionID: Session.ID, directory: AbsolutePath })
 
 export const WorktreeCreateInput = Schema.Struct({
-  name: Schema.Trim.check(Schema.isNonEmpty()).annotate({ description: "Worktree name." }),
+  name: Schema.Trim.check(Schema.isNonEmpty()).annotate({ description: "Имя worktree." }),
 })
 
 export const WorktreeRemoveInput = Schema.Struct({
   directory: AbsolutePath.check(Schema.isMinLength(1)).annotate({
-    description: "Absolute path of the worktree to remove.",
+    description: "Абсолютный путь worktree для удаления.",
   }),
   force: Schema.optionalKey(Schema.Boolean).annotate({
-    description: "Discard modified and untracked files. Only set this when the user has confirmed forced removal.",
+    description: "Отбросить изменённые и неотслеживаемые файлы. Задавайте только когда пользователь подтвердил принудительное удаление.",
   }),
 })
 
@@ -48,28 +48,28 @@ const WorktreeRemoveOutput = Schema.Struct({ directory: AbsolutePath, removed: S
 
 export const ModelsInput = Schema.Struct({
   query: Schema.optionalKey(Schema.String).annotate({
-    description: "Text to search for in model names and IDs.",
+    description: "Текст для поиска в именах и ID моделей.",
   }),
   provider: Schema.optionalKey(Schema.String).annotate({
-    description: "Provider ID or name to filter by. Try your own provider first.",
+    description: "ID или имя провайдера для фильтрации. Сначала проверяйте своего провайдера.",
   }),
   type: Schema.optionalKey(Schema.Literals(["chat", "image", "video", "decision"])).annotate({
     description: [
-      'Which kind of model to list. Defaults to "chat".',
-      '"chat": a language model (LLM). Powers sessions, agents and subagents, and can call tools.',
-      '"image": generates or edits images from a prompt. It can\'t chat or call tools.',
-      '"video": generates videos from a prompt. It can\'t chat or call tools.',
-      '"decision": a classifier that answers questions with probabilities, for the classify tool. It can\'t chat or call tools.',
+      'Какой тип моделей перечислить. По умолчанию "chat".',
+      '"chat": языковая модель (LLM). Управляет сессиями, агентами и субагентами, может вызывать инструменты.',
+      '"image": генерирует или редактирует изображения по запросу. Не может общаться или вызывать инструменты.',
+      '"video": генерирует видео по запросу. Не может общаться или вызывать инструменты.',
+      '"decision": классификатор, отвечающий на вопросы вероятностями, для инструмента classify. Не может общаться или вызывать инструменты.',
     ].join("\n"),
   }),
   all: Schema.optionalKey(Schema.Boolean).annotate({
-    description: "Include older versions of each model family. By default only the newest version is listed.",
+    description: "Включить предыдущие версии каждого семейства моделей. По умолчанию указана только новейшая версия.",
   }),
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))).annotate({
-    description: "Maximum number of models to return. Defaults to 20.",
+    description: "Максимальное число возвращаемых моделей. По умолчанию 20.",
   }),
   offset: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
-    description: "Number of models to skip, for paging through results.",
+    description: "Сколько моделей пропустить для постраничного просмотра результатов.",
   }),
 })
 
@@ -77,23 +77,23 @@ const ModelEntry = Schema.Struct({
   id: Schema.String.annotate({ description: "providerID/modelID" }),
   name: Schema.String,
   released: Model.Info.fields.time.fields.released.annotate({
-    description: "Release date as a Unix timestamp in milliseconds, or 0 when unknown.",
+    description: "Дата выпуска как Unix-время в миллисекундах или 0, если неизвестна.",
   }),
   variants: Schema.Array(Model.VariantID),
-  cost: Model.Info.fields.cost.annotate({ description: "Pricing in USD per million tokens." }),
+  cost: Model.Info.fields.cost.annotate({ description: "Цены в долларах США за миллион токенов." }),
   status: Model.Info.fields.status,
 })
 
 const ModelsOutput = Schema.Struct({
-  total: Schema.Int.annotate({ description: "Number of matching models across all pages." }),
-  next: Schema.NullOr(Schema.Int).annotate({ description: "Offset of the next page, or null on the last page." }),
+  total: Schema.Int.annotate({ description: "Число подходящих моделей на всех страницах." }),
+  next: Schema.NullOr(Schema.Int).annotate({ description: "Смещение следующей страницы или null на последней." }),
   providers: Schema.Array(
     Schema.Struct({
       id: Schema.String,
       name: Schema.String,
-      models: Schema.Array(ModelEntry).annotate({ description: "Newest first." }),
+      models: Schema.Array(ModelEntry).annotate({ description: "Новейшие первыми." }),
     }),
-  ).annotate({ description: "Matching models grouped by provider. Your own provider comes first." }),
+  ).annotate({ description: "Подходящие модели, сгруппированные по провайдеру. Ваш провайдер идёт первым." }),
 })
 
 export const Plugin = {
@@ -107,9 +107,9 @@ export const Plugin = {
         if (!environment.local) return
         const text =
           "execute" in event.tools
-            ? "When you create a worktree outside the current working directory and intend to use it as your primary working directory, consider using `execute` to call `tools.opencode.session.move` and make the worktree the session's working directory."
+            ? "Когда вы создаёте worktree вне текущего рабочего каталога и собираетесь использовать его как основной рабочий каталог, рассмотрите вызов `execute` с `tools.opencode.session.move`, чтобы сделать worktree рабочим каталогом сессии."
             : "opencode_session_move" in event.tools
-              ? "When you create a worktree outside the current working directory and intend to use it as your primary working directory, consider calling `opencode_session_move` to make the worktree the session's working directory."
+              ? "Когда вы создаёте worktree вне текущего рабочего каталога и собираетесь использовать его как основной рабочий каталог, рассмотрите вызов `opencode_session_move`, чтобы сделать worktree рабочим каталогом сессии."
               : undefined
         if (text) event.system.push(SystemPart.make(text))
       })
@@ -121,12 +121,12 @@ export const Plugin = {
         draft.namespace({
           name: "opencode",
           description:
-            "Tools for managing OpenCode itself, such as working with sessions and worktrees, searching the available models, and reading MCP resources.",
+            "Инструменты для управления самим OpenCode: работа с сессиями и worktree, поиск доступных моделей и чтение ресурсов MCP.",
         })
         draft.add({
           name: "rename",
           description:
-            "Rename a session, or omit sessionID to rename the current session. Use a short, specific title that summarizes the work being done.",
+            "Переименовывает сессию; опустите sessionID, чтобы переименовать текущую сессию. Используйте короткий конкретный заголовок, обобщающий выполняемую работу.",
           input: RenameInput,
           output: RenameOutput,
           options: { namespace: "opencode.session", codemode: true },
@@ -148,8 +148,8 @@ export const Plugin = {
         if (environment.local) {
           draft.add({
             name: "move",
-            description:
-              "Move a session to another directory, or omit sessionID to move the current session. The current session moves at the next safe boundary; do not run destination-dependent tools in the same execute call.",
+          description:
+            "Перемещает сессию в другой каталог; опустите sessionID, чтобы переместить текущую сессию. Текущая сессия перемещается на следующей безопасной границе; не запускайте зависящие от нового каталога инструменты в том же вызове execute.",
             input: MoveInput,
             output: MoveOutput,
             options: { namespace: "opencode.session", codemode: { pinned: true } },
@@ -187,7 +187,7 @@ export const Plugin = {
           })
           draft.add({
             name: "worktree_create",
-            description: "Create a named worktree. Returns its directory.",
+            description: "Создаёт именованный worktree и возвращает его каталог.",
             input: WorktreeCreateInput,
             output: Worktree.Info,
             options: { namespace: "opencode", codemode: { pinned: true } },
@@ -201,7 +201,7 @@ export const Plugin = {
           })
           draft.add({
             name: "worktree_list",
-            description: "List a repository's worktrees.",
+            description: "Перечисляет worktree репозитория.",
             input: Schema.Struct({}),
             output: Schema.Struct({ worktrees: Worktree.List }),
             options: { namespace: "opencode", codemode: { pinned: true, idempotent: true } },
@@ -217,7 +217,7 @@ export const Plugin = {
           draft.add({
             name: "worktree_remove",
             description:
-              "Remove a worktree. The repository location selects configuration; directory identifies the worktree to remove.",
+              "Удаляет worktree. Расположение репозитория выбирает конфигурацию; directory указывает удаляемый worktree.",
             input: WorktreeRemoveInput,
             output: WorktreeRemoveOutput,
             options: { namespace: "opencode", codemode: { pinned: true }, permission: "edit" },
@@ -248,7 +248,7 @@ export const Plugin = {
         draft.add({
           name: "models",
           description:
-            "Search the models available to use. Use this to turn a model name the user mentions into an exact reference for a tool that takes a model. Check your own provider first. Prefer the standard offering unless the user explicitly requests another tier. Use the listed pricing to compare costs when available; missing pricing does not mean free.",
+            "Ищет доступные для использования модели. Используйте, чтобы превратить упомянутое пользователем имя модели в точную ссылку для инструмента, принимающего модель. Сначала проверяйте своего провайдера. Предпочитайте стандартное предложение, если пользователь явно не просит другой уровень. При наличии цен используйте их для сравнения стоимости; отсутствие цены не означает бесплатность.",
           input: ModelsInput,
           output: ModelsOutput,
           options: { namespace: "opencode", codemode: { idempotent: true } },

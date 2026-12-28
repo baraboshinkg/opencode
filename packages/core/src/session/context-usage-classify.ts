@@ -84,7 +84,7 @@ export function classifySynthetic(message: SessionMessage.Synthetic, paths: Glob
   const instr = isRecord(metadata?.instruction) ? metadata.instruction : undefined
   const files = Array.isArray(instr?.paths) ? instr.paths.filter((p): p is string => typeof p === "string" && !!p) : []
   if (files.length > 0) {
-    const blocks = files.length > 1 ? text.split(/\n\n(?=Instructions from: )/) : [text]
+    const blocks = files.length > 1 ? text.split(/\n\n(?=Инструкции из: )/) : [text]
     const share = Math.max(1, Math.round(text.length / files.length))
     return files.map((file, i) => {
       const cat: BucketID = isGlobalAgentsPath(file, paths) ? "agents_global" : "agents_local"

@@ -64,12 +64,12 @@ describe("McpInstructions", () => {
         [
           "<mcp_instructions>",
           '  <server name="alpha">',
-          '    Use tools from this server through `execute` under `tools["alpha"]`.',
+          '    Используйте инструменты этого сервера через `execute` в `tools["alpha"]`.',
           "    Alpha line one",
           "    Alpha line two",
           "  </server>",
           '  <server name="beta">',
-          '    Use tools from this server through `execute` under `tools["beta"]`.',
+          '    Используйте инструменты этого сервера через `execute` в `tools["beta"]`.',
           "    Beta instructions",
           "  </server>",
           "</mcp_instructions>",
@@ -129,7 +129,7 @@ describe("McpInstructions", () => {
       const changed = yield* readUpdate(yield* load(), initialized)
       expect(changed.text).toBe(
         [
-          "The following MCP server instructions have changed. Each entry replaces the previously listed server with the same name:",
+          "Следующие инструкции MCP-серверов изменились. Каждая запись заменяет ранее перечисленный сервер с тем же именем:",
           '  <server name="alpha">',
           "    Alpha instructions",
           "  </server>",
@@ -155,9 +155,9 @@ describe("McpInstructions", () => {
       const added = yield* readUpdate(yield* load(), initialized)
       expect(added.text).toBe(
         [
-          "New MCP server instructions are available in addition to those previously listed:",
+          "Доступны новые инструкции MCP-серверов в дополнение к ранее перечисленным:",
           '  <server name="beta">',
-          '    Use tools from this server through `execute` under `tools["beta"]`.',
+          '    Используйте инструменты этого сервера через `execute` в `tools["beta"]`.',
           "    Beta instructions",
           "  </server>",
         ].join("\n"),
@@ -167,9 +167,9 @@ describe("McpInstructions", () => {
       const changed = yield* readUpdate(yield* load(), added)
       expect(changed.text).toBe(
         [
-          "The following MCP server instructions have changed. Each entry replaces the previously listed server with the same name:",
+          "Следующие инструкции MCP-серверов изменились. Каждая запись заменяет ранее перечисленный сервер с тем же именем:",
           '  <server name="alpha">',
-          '    Use tools from this server through `execute` under `tools["alpha"]`.',
+          '    Используйте инструменты этого сервера через `execute` в `tools["alpha"]`.',
           "    Updated alpha",
           "  </server>",
         ].join("\n"),
@@ -177,10 +177,10 @@ describe("McpInstructions", () => {
 
       catalog = [instructions("beta", "Beta instructions")]
       const removed = yield* readUpdate(yield* load(), changed)
-      expect(removed.text).toBe("Instructions for the following MCP servers are no longer available: alpha.")
+      expect(removed.text).toBe("Инструкции следующих MCP-серверов больше недоступны: alpha.")
 
       catalog = []
-      expect((yield* readUpdate(yield* load(), removed)).text).toBe("MCP server instructions are no longer available.")
+      expect((yield* readUpdate(yield* load(), removed)).text).toBe("Инструкции MCP-серверов больше недоступны.")
     }).pipe(
       Effect.provide(
         layer(

@@ -6,16 +6,16 @@ import { Instructions } from "../instructions/index.js"
 import { CodeModeCatalog } from "./catalog.js"
 
 const empty =
-  "No Code Mode tools are currently available. Later Code Mode catalog updates may add or remove tools. Do not call `execute` unless there is at least one available Code Mode tool."
+  "Инструменты Code Mode сейчас недоступны. Последующие обновления каталога Code Mode могут добавить или удалить инструменты. Не вызывайте `execute`, если нет хотя бы одного доступного инструмента Code Mode."
 
 export function render(catalog: CodeModeCatalog.Catalog) {
   if (catalog.blocks.length === 0) return empty
   const text = (blocks: ReadonlyArray<CodeModeCatalog.Block>) => blocks.map((block) => block.text).join("\n")
   return [
     catalog.header,
-    ...section("## Tools\n", text(catalog.blocks.filter(standalone))),
+    ...section("## Инструменты\n", text(catalog.blocks.filter(standalone))),
     ...section(
-      "## Namespaces\n\nA namespace is not a tool. Call `search({ namespace })` to find its tools.",
+      "## Пространства имён\n\nПространство имён — не инструмент. Вызовите `search({ namespace })`, чтобы найти его инструменты.",
       text(catalog.blocks.filter((block) => !standalone(block))),
     ),
   ].join("\n\n")
@@ -31,7 +31,7 @@ const standalone = (block: CodeModeCatalog.Block) =>
 // a fresh catalog shows. A changed header or an empty side restates the whole catalog instead.
 export function update(previous: CodeModeCatalog.Catalog, current: CodeModeCatalog.Catalog) {
   if (previous.blocks.length === 0 && current.blocks.length === 0) return undefined
-  const replacement = `Code Mode catalog updated. This catalog replaces the previous one:\n\n${render(current)}`
+  const replacement = `Каталог Code Mode обновлён. Этот каталог заменяет предыдущий:\n\n${render(current)}`
   if (previous.blocks.length === 0 || current.blocks.length === 0 || previous.header !== current.header)
     return replacement
   const before = new Map(previous.blocks.map((block) => [CodeModeCatalog.key(block), block.text]))
@@ -69,9 +69,9 @@ export function update(previous: CodeModeCatalog.Catalog, current: CodeModeCatal
   )
   const unlisted = heading === undefined ? "" : names("unlisted", toolExpression)
   const parts = [
-    "Code Mode catalog updated.",
-    ...section("Added or updated tools (replaces any earlier signature):", listed("tool").join("\n")),
-    ...section("Added or updated namespaces (replaces any earlier entry):", listed("namespace").join("\n")),
+    "Каталог Code Mode обновлён.",
+    ...section("Добавлены или обновлены инструменты (заменяет прежнюю сигнатуру):", listed("tool").join("\n")),
+    ...section("Добавлены или обновлены пространства имён (заменяет прежнюю запись):", listed("namespace").join("\n")),
     ...(heading === undefined || others.length === 0
       ? []
       : [
@@ -82,26 +82,26 @@ export function update(previous: CodeModeCatalog.Catalog, current: CodeModeCatal
           ].join("\n"),
         ]),
     ...(heading !== undefined && kept.some((block) => block._tag === "more")
-      ? ["Every other tool is listed now."]
+      ? ["Теперь перечислены все остальные инструменты."]
       : []),
     ...(heading === undefined && kept.some((block) => block._tag === "other")
-      ? ["No other tools are listed now."]
+      ? ["Другие инструменты теперь не перечислены."]
       : []),
-    ...section("No longer listed (search before calling; the tool may be gone):", unlisted, " ", "."),
+    ...section("Больше не перечислены (ищите перед вызовом; инструмент может исчезнуть):", unlisted, " ", "."),
     ...section(
-      "Signatures removed (search before calling; the tool may be gone):",
+      "Сигнатуры удалены (ищите перед вызовом; инструмент может исчезнуть):",
       names("tool", toolExpression),
       " ",
       ".",
     ),
     ...section(
-      "Namespaces no longer available (do not call):",
+      "Пространства имён больше недоступны (не вызывайте):",
       outer.map((name) => `\`${name}\``).join(", "),
       " ",
       ".",
     ),
     ...section(
-      "Namespace entries removed (search before calling):",
+      "Записи пространств имён удалены (ищите перед вызовом):",
       unlistedEntries.map((name) => `\`${name}\``).join(", "),
       " ",
       ".",
@@ -127,6 +127,6 @@ export const make = (inventory?: CodeModeCatalog.Inventory): Instructions.List =
       initial: render,
       changed: update,
       removed: () =>
-        "The `execute` tool is no longer available. Permitted tools are now available as direct tool calls.",
+        "Инструмент `execute` больше недоступен. Разрешённые инструменты теперь доступны как прямые вызовы.",
     },
   })

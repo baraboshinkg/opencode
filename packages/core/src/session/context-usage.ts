@@ -217,9 +217,9 @@ const resolvePrompt = Effect.fnUntraced(function* (
     if (!text) return
     const wire = `system[${slot}] · ${key}`
     if (key === "core/instructions" || key === "core/cwd-instructions") {
-      for (const block of text.split(/\n\n(?=Instructions from: )/).filter(Boolean)) {
+      for (const block of text.split(/\n\n(?=Инструкции из: )/).filter(Boolean)) {
         const line = block.split("\n", 1)[0] ?? ""
-        const file = line.startsWith("Instructions from: ") ? line.slice(19).trim() : ""
+        const file = line.startsWith("Инструкции из: ") ? line.slice("Инструкции из: ".length).trim() : ""
         const cat: SCU.BucketID = file && isGlobalAgentsPath(file, paths) ? "agents_global" : "agents_local"
         add(wire, key, file || key, cat, block, { kind: "instruction", source: key, ...(file ? { name: file } : {}) })
       }
@@ -246,7 +246,7 @@ const resolvePrompt = Effect.fnUntraced(function* (
       if (key === "core/instructions" || key === "core/cwd-instructions") {
         const files = Array.isArray(val) ? val.filter(isFileEntry) : isFileEntry(val) ? [val] : []
         if (files.length > 0) {
-          pushInstr(key, files.map((f) => `Instructions from: ${f.path}\n${f.content}`).join("\n\n"))
+          pushInstr(key, files.map((f) => `Инструкции из: ${f.path}\n${f.content}`).join("\n\n"))
           continue
         }
       }

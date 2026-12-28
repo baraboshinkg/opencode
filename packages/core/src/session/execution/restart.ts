@@ -48,11 +48,11 @@ import { SubagentChild } from "../../subagent-child.js"
 import { SubagentReport } from "./subagent-report.js"
 
 const CONTINUE_AFTER_SERVER_RESTART =
-  "The server restarted while you were working. Continue from where you left off without repeating completed work."
+  "Сервер перезапустился, пока вы работали. Продолжите с места остановки, не повторяя уже выполненную работу."
 
 const RESUME_EXHAUSTED = {
   type: "aborted",
-  message: "Execution was interrupted repeatedly and will not be resumed automatically.",
+  message: "Выполнение прерывалось повторно и не будет возобновлено автоматически.",
 } as const
 
 export interface Options {
@@ -211,12 +211,12 @@ export const layer = (options?: Options) =>
         if (recovery.kind === "video") {
           const body =
             background.status === "running"
-              ? `Video request for ${recovery.path} couldn't be saved after the server restarted: ${failure ?? "an unexpected recovery error"}.`
+              ? `Запрос видео для ${recovery.path} не удалось сохранить после перезапуска сервера: ${failure ?? "непредвиденная ошибка восстановления"}.`
               : state === "completed"
-                ? (background.output ?? `Video request finished. Saved video: ${recovery.path}.`)
+                ? (background.output ?? `Запрос видео завершён. Сохранено видео: ${recovery.path}.`)
                 : state === "error"
-                  ? (background.error ?? `Video request failed for ${recovery.path}.`)
-                  : `Video request for ${recovery.path} was cancelled.`
+                  ? (background.error ?? `Запрос видео для ${recovery.path} завершился ошибкой.`)
+                  : `Запрос видео для ${recovery.path} отменён.`
           return {
             description: "Video generation",
             text: VideoGenerateTool.notice({ id: background.id, state, body }),
@@ -225,12 +225,12 @@ export const layer = (options?: Options) =>
         }
         const body =
           background.status === "running"
-            ? `Image request for ${recovery.path} was cancelled because the server restarted.`
+            ? `Запрос изображения для ${recovery.path} был отменён из-за перезапуска сервера.`
             : state === "completed"
-              ? (background.output ?? `Image request finished. Saved image: ${recovery.path} (${recovery.model}).`)
+              ? (background.output ?? `Запрос изображения завершён. Сохранено изображение: ${recovery.path} (${recovery.model}).`)
               : state === "error"
-                ? (background.error ?? `Image request failed for ${recovery.path}.`)
-                : `Image request for ${recovery.path} was cancelled.`
+                ? (background.error ?? `Запрос изображения для ${recovery.path} завершился ошибкой.`)
+                : `Запрос изображения для ${recovery.path} отменён.`
         return {
           description: "Image generation",
           text: ImageGenerateTool.notice({ id: background.id, state, body }),
@@ -298,7 +298,7 @@ export const layer = (options?: Options) =>
       ) {
         if (background.status !== "running") return yield* recoverToolJob(background, recovery)
         const session = yield* store.get(recovery.sessionID)
-        if (!session) return yield* recoverToolJob(background, recovery, undefined, "its session no longer exists")
+        if (!session) return yield* recoverToolJob(background, recovery, undefined, "сессия больше не существует")
         const optional = <I, S>(service: Context.Service<I, S>) =>
           Effect.map(Effect.serviceOption(service), Option.getOrUndefined)
         const recovered = yield* Effect.all([
@@ -316,10 +316,10 @@ export const layer = (options?: Options) =>
           ),
         )
         if (recovered._tag === "DirectoryNotFound")
-          return yield* recoverToolJob(background, recovery, undefined, "its project folder no longer exists")
+          return yield* recoverToolJob(background, recovery, undefined, "папка проекта больше не существует")
         const [videos, blobs, environment, environments, access, permission] = recovered.services
         if (!videos || !blobs || !environment)
-          return yield* recoverToolJob(background, recovery, undefined, "an unexpected recovery error")
+          return yield* recoverToolJob(background, recovery, undefined, "непредвиденная ошибка восстановления")
         const trackBase = {
           jobs,
           sessions: notices,
@@ -333,7 +333,7 @@ export const layer = (options?: Options) =>
         }
         if (!recovery.target) return yield* VideoGenerateTool.track({ ...trackBase, files: environment.files })
         if (!environments || !access || !permission)
-          return yield* recoverToolJob(background, recovery, undefined, "an unexpected recovery error")
+          return yield* recoverToolJob(background, recovery, undefined, "непредвиденная ошибка восстановления")
         const target = recovery.target
         const environmentOf = (id: Environment.ID) =>
           id === environment.id ? Effect.succeed(environment) : environments.get(id)
@@ -564,7 +564,7 @@ export const layer = (options?: Options) =>
           sessionID,
           assistantMessageID: call.messageID,
           id: call.callID,
-          error: { type: "aborted", message: "Interrupted by server restart." },
+          error: { type: "aborted", message: "Выполнение прервано перезапуском сервера." },
           executed: call.executed,
         })
 

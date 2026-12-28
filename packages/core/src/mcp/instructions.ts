@@ -21,7 +21,7 @@ const entries = (servers: ReadonlyArray<Summary>) =>
     const result = [`  <server name="${server.server}">`]
     if (server.codemode !== false)
       result.push(
-        `    Use tools from this server through \`execute\` under \`tools[${JSON.stringify(McpTool.namespace(server.server))}]\`.`,
+        `    Используйте инструменты этого сервера через \`execute\` в \`tools[${JSON.stringify(McpTool.namespace(server.server))}]\`.`,
       )
     result.push(...server.instructions.split("\n").map((line) => `    ${line}`), "  </server>")
     return result
@@ -36,11 +36,11 @@ const update = Instructions.listUpdate<Summary>({
   entries,
   render,
   text: {
-    replaced: "The available MCP server instructions have changed. This list supersedes the previous one.",
-    added: "New MCP server instructions are available in addition to those previously listed:",
+    replaced: "Доступные инструкции MCP-серверов изменились. Этот список заменяет предыдущий.",
+    added: "Доступны новые инструкции MCP-серверов в дополнение к ранее перечисленным:",
     changed:
-      "The following MCP server instructions have changed. Each entry replaces the previously listed server with the same name:",
-    removed: (names) => `Instructions for the following MCP servers are no longer available: ${names}.`,
+      "Следующие инструкции MCP-серверов изменились. Каждая запись заменяет ранее перечисленный сервер с тем же именем:",
+    removed: (names) => `Инструкции следующих MCP-серверов больше недоступны: ${names}.`,
   },
 })
 
@@ -76,7 +76,7 @@ export const layer = Layer.effect(
             render: {
               initial: render,
               changed: update,
-              removed: () => "MCP server instructions are no longer available.",
+              removed: () => "Инструкции MCP-серверов больше недоступны.",
             },
           })
         const [instructions, tools] = yield* Effect.all([mcp.instructions(), mcp.tools()], {

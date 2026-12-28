@@ -368,7 +368,7 @@ export const format = (metadata: unknown, importantOnly = false): string | undef
   if (importantOnly && !important) return undefined
   return [
     "<compaction-materials>",
-    "References to original user messages, URLs, attachments and session materials. Resolve them through this session's history and blob storage; originals stay unchanged.",
+    "Ссылки на оригинальные пользовательские сообщения, URL, вложения и материалы сессии. Получайте их через историю и blob-хранилище этой сессии; оригиналы остаются неизменными.",
     ...(value.originals === undefined ? [] : ["originals:", JSON.stringify(value.originals)]),
     ...(value.materials === undefined ? [] : ["materials:", JSON.stringify(value.materials)]),
     "</compaction-materials>",

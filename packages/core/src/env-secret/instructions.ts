@@ -15,7 +15,7 @@ const SecretEntry = Schema.Struct({
 const formatSecrets = (entries: ReadonlyArray<typeof SecretEntry.Type>) =>
   [
     "<env-secrets>",
-    "The following environment secrets are configured and injected automatically into shell command process.env (values are hidden and best-effort scrubbed from tool output):",
+    "Следующие секреты окружения настроены и автоматически внедряются в process.env команд оболочки (значения скрыты и по возможности удаляются из вывода инструментов):",
     ...entries.map((entry) => `  - ${entry.name} (${entry.scope})`),
     "</env-secrets>",
   ].join("\n")
@@ -56,8 +56,8 @@ const layer = Layer.effect(
             render: {
               initial: formatSecrets,
               changed: (_previous, entries) =>
-                ["The available environment secrets have been updated:", formatSecrets(entries)].join("\n"),
-              removed: () => "No environment secrets are currently configured.",
+                ["Доступные секреты окружения обновлены:", formatSecrets(entries)].join("\n"),
+              removed: () => "Секреты окружения сейчас не настроены.",
             },
           }),
         ),

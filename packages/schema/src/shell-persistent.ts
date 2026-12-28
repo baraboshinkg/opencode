@@ -11,8 +11,8 @@ export const field = "persistent" as const
 /** The model-facing wording for the marker, kept together so both shell surfaces stay in sync. */
 export const wording = {
   marker:
-    "Set persistent: true only when someone will use the process after you finish your task; a process started only to help you complete the task is not persistent.",
-  cleanup: "Before your final message, stop any background process you started that nobody needs after you finish.",
+    "Устанавливайте persistent: true только когда кому-то понадобится процесс после завершения задачи; процесс, запущенный только для помощи в выполнении задачи, не является постоянным.",
+  cleanup: "Перед итоговым ответом остановите любой запущенный вами фоновый процесс, который никому не нужен после завершения.",
 } as const
 
 const inputSchema = Schema.optionalKey(Schema.Boolean).annotate({

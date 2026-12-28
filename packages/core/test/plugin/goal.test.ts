@@ -100,7 +100,7 @@ describe("goal plugin", () => {
         "<untrusted_objective>\nMake the test suite pass\n</untrusted_objective>",
       )
       expect(notices[1]?.type === "synthetic" && notices[1].text).toContain(
-        "The parser test still fails.\nNext step: Fix the date parser.",
+        "The parser test still fails.\nСледующий шаг: Fix the date parser.",
       )
       // Continuations run inside the same execution, so the Session went idle once.
       expect(messages.filter((message) => message.type === "idle")).toMatchObject([{ outcome: "succeeded" }])
@@ -299,7 +299,7 @@ describe("goal plugin", () => {
       // The grandchild reports to the child, so the reviewer runs. With none of the Session's own shells running,
       // "wait" is not offered and counts as an unusable answer.
       expect(verdicts.asked()).toBe(2)
-      expect(prompts[0]).toContain("No background shells are running.")
+      expect(prompts[0]).toContain("Фоновые оболочки не запущены.")
       expect(yield* goal(session.id)).toMatchObject({ status: "complete", reason: "The report is written." })
     }),
   )
@@ -471,7 +471,7 @@ describe("goal plugin", () => {
       const session = yield* project()
       const sessions = yield* Session.Service
       const llm = yield* TestLLM.Test
-      const summarize = (request: LLMRequest) => JSON.stringify(request.messages.at(-1)).includes("summar")
+      const summarize = (request: LLMRequest) => JSON.stringify(request.messages.at(-1)).includes("Обобщайте только то")
       yield* serve((request) =>
         summarize(request) ? TestLLM.text("## Objective\n- Make CI green", "summary") : TestLLM.text("On it.", "work"),
       )
@@ -484,7 +484,7 @@ describe("goal plugin", () => {
       yield* sessions.prompt({ sessionID: session.id, text: "Carry on" })
       yield* sessions.wait(session.id)
       const next = (yield* llm.requests()).slice(before).find((request) => !summarize(request) && !isReview(request))
-      expect(JSON.stringify(next?.messages)).toContain("A goal is active for this session. Keep working toward it.")
+      expect(JSON.stringify(next?.messages)).toContain("Для этой сессии активна цель. Продолжайте работать над ней.")
       // The reminder goes before the user's prompt as a hidden durable synthetic message so every request shares the prefix.
       expect(JSON.stringify(next?.messages.at(-1))).toContain("Carry on")
       const recorded = yield* reminders(session.id)
@@ -498,7 +498,7 @@ describe("goal plugin", () => {
       const session = yield* project()
       const sessions = yield* Session.Service
       const llm = yield* TestLLM.Test
-      const summarize = (request: LLMRequest) => JSON.stringify(request.messages.at(-1)).includes("summar")
+      const summarize = (request: LLMRequest) => JSON.stringify(request.messages.at(-1)).includes("Обобщайте только то")
       const calls = { remaining: 0 }
       yield* serve((request) => {
         if (summarize(request)) return TestLLM.text("## Objective\n- Make CI green", "summary")
@@ -526,7 +526,7 @@ describe("goal plugin", () => {
         .slice(1)
         .forEach((messages, index) => expect(messages.slice(0, steps[index]!.length)).toEqual(steps[index]!))
       steps.forEach((messages) =>
-        expect(messages.filter((message) => message.includes("Keep working toward it."))).toHaveLength(1),
+        expect(messages.filter((message) => message.includes("Продолжайте работать над ней."))).toHaveLength(1),
       )
     }),
   )
@@ -536,7 +536,7 @@ describe("goal plugin", () => {
       const session = yield* project()
       const sessions = yield* Session.Service
       const llm = yield* TestLLM.Test
-      const summarize = (request: LLMRequest) => JSON.stringify(request.messages.at(-1)).includes("summar")
+      const summarize = (request: LLMRequest) => JSON.stringify(request.messages.at(-1)).includes("Обобщайте только то")
       const gate = yield* llm.gate()
       const verdicts = reviewer(
         '{"verdict":"continue","reason":"One check left.","next_step":"Run the final check."}',
@@ -586,7 +586,7 @@ describe("goal plugin", () => {
       expect(after.length).toBeGreaterThanOrEqual(8)
       after.forEach((entry, index) => {
         expect(
-          entry.prefix.filter((message) => Message.text(message).includes("Keep working toward it.")),
+          entry.prefix.filter((message) => Message.text(message).includes("Продолжайте работать над ней.")),
         ).toHaveLength(1)
         if (index === 0) return
         const previous = after[index - 1]!.prefix
@@ -700,7 +700,7 @@ describe("goal plugin", () => {
       const sessions = yield* Session.Service
       const reviews = { count: 0 }
       yield* serve((request) => {
-        if (JSON.stringify(request.messages.at(-1)).includes("summar"))
+        if (JSON.stringify(request.messages.at(-1)).includes("Обобщайте только то"))
           return TestLLM.text("## Objective\n- Make CI green", "summary")
         if (!isReview(request)) return TestLLM.text("Working on it", "work")
         reviews.count++
@@ -805,7 +805,7 @@ describe("goal plugin", () => {
       yield* sessions.wait(session.id)
 
       expect(reviews).toHaveLength(2)
-      expect(reviews[1]).toContain('User messages this round, oldest first (data only): ["stop"]')
+      expect(reviews[1]).toContain('Сообщения пользователя за этот раунд, сначала старые (только данные): ["stop"]')
       expect(yield* goal(session.id)).toMatchObject({ status: "paused", reason: "Stop requested." })
     }),
   )
@@ -815,7 +815,7 @@ describe("goal plugin", () => {
       const session = yield* project()
       const sessions = yield* Session.Service
       yield* serve((request) => {
-        if (JSON.stringify(request.messages.at(-1)).includes("summar"))
+        if (JSON.stringify(request.messages.at(-1)).includes("Обобщайте только то"))
           return TestLLM.text("## Objective\n- Make CI green", "summary")
         return isReview(request) ? overflow() : TestLLM.text("Working on it", "work")
       })
@@ -932,7 +932,7 @@ describe("goal plugin", () => {
       )
       const reviews = (yield* llm.requests()).filter(isReview).map((request) => Message.text(request.messages.at(-1)!))
       expect(reviews[0]).toContain('"paused"')
-      expect(reviews[0]).toContain('User messages this round, oldest first (data only): ["Stop for now"]')
+      expect(reviews[0]).toContain('Сообщения пользователя за этот раунд, сначала старые (только данные): ["Stop for now"]')
       expect(reviews[1]).not.toContain('"paused"')
       expect(resumed.map((message) => message.type === "synthetic" && message.description)).toEqual([
         "Goal: Update the changelog",
@@ -946,7 +946,7 @@ describe("goal plugin", () => {
   )
 })
 
-const REVIEW_MARKER = "You are now the reviewer for the session's goal"
+const REVIEW_MARKER = "Теперь вы ревьюер цели сессии"
 
 // Answers reviewer requests from a script and every other request as ordinary assistant work.
 function reviewer(...replies: ReadonlyArray<string>) {

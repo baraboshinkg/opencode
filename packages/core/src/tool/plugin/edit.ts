@@ -20,13 +20,13 @@ export const name = "edit"
 
 export const Input = Schema.Struct({
   path: Schema.String.annotate({
-    description: "File to edit",
+    description: "Файл для редактирования",
   }),
-  oldString: Schema.String.annotate({ description: "Exact text to find and replace" }),
-  newString: Schema.String.annotate({ description: "Text to replace oldString with (must differ from oldString)" }),
+  oldString: Schema.String.annotate({ description: "Точный текст для поиска и замены" }),
+  newString: Schema.String.annotate({ description: "Текст, которым заменить oldString (должен отличаться от oldString)" }),
   replaceAll: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "Whether to replace every occurrence of oldString. When false, oldString must match exactly once. Defaults to false.",
+      "Заменять ли все вхождения oldString. При false oldString должен совпасть ровно один раз. По умолчанию false.",
   }),
 })
 
@@ -290,13 +290,13 @@ export const Plugin = {
                 codemode: {
                   pinned: true,
                   description:
-                    "Edit a file by replacing `oldString` with `newString` (must differ). Preserve exact indentation without line-number prefixes. Use `\\n` for line breaks; existing LF/CRLF endings are preserved unless `oldString` and `newString` differ only in `\\r`. `oldString` must match once unless `replaceAll` is true; add context to disambiguate.",
+                    "Редактирует файл, заменяя `oldString` на `newString` (значения должны отличаться). Сохраняйте точные отступы без префиксов номеров строк. Для переносов строк используйте `\\n`; существующие окончания LF/CRLF сохраняются, если `oldString` и `newString` не отличаются только в `\\r`. `oldString` должен совпасть один раз, если `replaceAll` не равен true; добавьте контекст для однозначности.",
                 },
                 permission: "edit",
               }
             : { codemode: false, permission: "edit" },
           description:
-            "Edit the contents of a file by finding and replacing exact text. When editing text from Read output, preserve the exact indentation (tabs or spaces) and omit the line-number prefix, such as `1: `. Never include the prefix in oldString or newString. Write line breaks as \\n; the file's existing CRLF or LF line endings are matched and preserved. To change line endings themselves, make oldString and newString differ only in \\r; that edit applies to the exact bytes. If there is no exact match, the edit retries while ignoring typographic quote, dash, and space variants, then trailing whitespace on each line. The edit fails if oldString is not found. By default, oldString must identify a UNIQUE location. Multiple matches FAIL unless replaceAll is true. Add more surrounding context to disambiguate, or set replaceAll to true to replace every occurrence. Use replaceAll when the change should apply to every occurrence, such as renaming a variable.",
+            "Редактирует содержимое файла, находя и заменяя точный текст. При редактировании текста из вывода Read сохраняйте точные отступы (табуляции или пробелы) и опускайте префикс номера строки, например `1: `. Никогда не включайте префикс в oldString или newString. Переносы строк записывайте как \\n; существующие окончания строк CRLF или LF в файле сопоставляются и сохраняются. Чтобы изменить сами окончания строк, сделайте oldString и newString отличающимися только в \\r; эта правка применяется к точным байтам. Если точного совпадения нет, правка повторяется, игнорируя типографские варианты кавычек, тире и пробелов, затем хвостовые пробелы каждой строки. Правка завершается ошибкой, если oldString не найден. По умолчанию oldString должен указывать на УНИКАЛЬНОЕ место. Несколько совпадений завершают ошибку, если replaceAll не равен true. Добавьте больше окружающего контекста для однозначности или установите replaceAll в true, чтобы заменить каждое вхождение. Используйте replaceAll, когда изменение должно применяться к каждому вхождению, например при переименовании переменной.",
           input: Input,
           output: Output,
           execute: (input, context) => {

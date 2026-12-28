@@ -520,7 +520,7 @@ describe("OpenAIPlugin", () => {
       expect(yield* keys).toEqual([])
       expect((yield* history).entries.at(-1)?.message).toMatchObject({
         type: "system",
-        text: 'The context under "openai.persistent-mode" no longer applies. Disregard it.',
+        text: 'Контекст с ключом "openai.persistent-mode" больше не применяется. Игнорируйте его.',
       })
       yield* select(astra("persistent"))
       expect(yield* keys).toEqual(["openai.persistent-mode"])

@@ -45,11 +45,11 @@ const LLM_ATTEMPTS = 3
 /** Rounds a resumed agent() wait allows its child to consume its own script notices before giving up. */
 const BACKGROUND_ROUNDS = 100
 
-const REMINDER_PROMPT = `You ended without calling ${OUTPUT_TOOL}. Call it now with your result, and do nothing else.`
+const REMINDER_PROMPT = `Вы завершили ответ, не вызвав ${OUTPUT_TOOL}. Вызовите его сейчас со своим результатом и больше ничего не делайте.`
 
 const schemaMissError = (sessionID: SessionSchema.ID) =>
   new CodeModeAgents.CallError({
-    message: `The agent finished without returning a result that matches the schema (session ${sessionID}).`,
+    message: `Агент завершил работу, не вернув результат, соответствующий схеме (сессия ${sessionID}).`,
     limit: false,
   })
 
@@ -57,7 +57,7 @@ const assistantCallError = (sessionID: SessionSchema.ID, error: { readonly messa
   new CodeModeAgents.CallError({ message: `${error.message} (session ${sessionID})`, limit: isLimit(error.type) })
 
 const SkillDescription =
-  "Read before writing a Code Mode script that calls agent(), agent.start() or llm(): the full API, schemas, and patterns for fanning work out, verifying it and combining the results."
+  "Прочитайте перед написанием скрипта Code Mode, вызывающего agent(), agent.start() или llm(): полный API, схемы и шаблоны для параллельного распределения работы, её проверки и объединения результатов."
 
 export const Plugin = {
   id: "opencode.tool.codemode-agents",
@@ -101,29 +101,29 @@ export const Plugin = {
           name: OUTPUT_TOOL,
           options: { codemode: false },
           description:
-            "Return your final result to the script that started you. Call it once when your work is done; your turn ends immediately once the result is accepted.",
+            "Возвращает итоговый результат скрипту, который вас запустил. Вызовите один раз, когда работа выполнена; ваш ход немедленно завершается, как только результат принят.",
           // Each child is shown its own schema by the context hook below; the result is checked against it here.
           input: { type: "object" },
           execute: (input: unknown, context) =>
             Effect.gen(function* () {
               if (context.codemode === true || (yield* CodeModeTool.Parent) !== undefined)
                 return yield* new ToolFailure({
-                  message: `${OUTPUT_TOOL} must be called directly, not inside execute.`,
+                  message: `${OUTPUT_TOOL} должен вызываться напрямую, а не внутри execute.`,
                 })
               const expected = yield* expectedOutput(context.sessionID)
               if (expected === undefined)
                 return yield* new ToolFailure({
-                  message: `${OUTPUT_TOOL} only works in an agent started by a Code Mode script with a schema.`,
+                  message: `${OUTPUT_TOOL} работает только в агенте, запущенном сценарием Code Mode со схемой.`,
                 })
               const compiled = CodeModeAgents.compile(expected.schema, expected.wrapped)
               if (Result.isFailure(compiled))
-                return yield* new ToolFailure({ message: `Invalid stored output schema: ${compiled.failure}` })
+                return yield* new ToolFailure({ message: `Недопустимая сохранённая схема вывода: ${compiled.failure}` })
               const checked = CodeModeAgents.check(compiled.success, input)
               if (Result.isFailure(checked))
                 return yield* new ToolFailure({
-                  message: `The result does not match the required schema:\n${checked.failure}\n\nCall ${OUTPUT_TOOL} again with a corrected result.`,
+                  message: `Результат не соответствует требуемой схеме:\n${checked.failure}\n\nВызовите ${OUTPUT_TOOL} снова с исправленным результатом.`,
                 })
-              return { content: "Result recorded and returned to the script." }
+              return { content: "Результат записан и возвращён сценарию." }
             }),
         }),
       )
@@ -211,7 +211,7 @@ export const Plugin = {
       const exit = yield* Effect.exit(sessions.resume(sessionID))
       if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
         return yield* new CodeModeAgents.CallError({
-          message: `The agent was interrupted (session ${sessionID})`,
+          message: `Агент прерван (сессия ${sessionID})`,
           limit: false,
         })
       return yield* exit
@@ -807,7 +807,7 @@ export const Plugin = {
                       {
                         id: item.id,
                         kind: "codemode",
-                        title: item.title ?? "Code Mode script",
+                        title: item.title ?? "Сценарий Code Mode",
                         status: "running",
                         startedAt: item.time.started,
                       },
@@ -948,21 +948,21 @@ const title = (prompt: string) => {
 }
 
 const followUpStructured = (message: string) =>
-  `${message}\n\nWhen you are done, call the \`${OUTPUT_TOOL}\` tool once with your result. Its input schema is the shape the script needs; your turn ends as soon as it is accepted. Do not put the result in a text reply.`
+  `${message}\n\nКогда завершите, один раз вызовите инструмент \`${OUTPUT_TOOL}\` со своим результатом. Его схема входа — форма, нужная скрипту; ваш ход завершится, как только результат принят. Не помещайте результат в текстовый ответ.`
 
 const frame = (prompt: string, structured: boolean, subagentJoin = false) =>
   [
-    "You are a subagent started by a Code Mode script. The script reads your response as data as soon as you stop; no person reads it.",
-    "- Do the task below, and only that task.",
+    "Вы — субагент, запущенный скриптом Code Mode. Скрипт считывает ваш ответ как данные сразу после остановки; его не читает человек.",
+    "- Выполните задачу ниже и только её.",
     ...(subagentJoin
       ? []
       : [
-          "- If a background script or shell command is running and your answer depends on it, wait for it before finishing instead of ending your turn early. Anything still running when the worker closes is stopped.",
+          "- Если выполняется фоновая задача скрипта или команда оболочки и ваш ответ зависит от неё, дождитесь её завершения, прежде чем завершать ход. Всё ещё работающее при закрытии воркера будет остановлено.",
         ]),
     structured
-      ? `- When you are done, call the \`${OUTPUT_TOOL}\` tool once with your result. Its input schema is the shape the script needs; your turn ends as soon as it is accepted. Do not put the result in a text reply.`
-      : "- End with the result itself as your final message: no greetings, confirmations or summary of what you did. If asked for JSON, reply with only the JSON, with no code fence.",
+      ? `- Когда завершите, один раз вызовите инструмент \`${OUTPUT_TOOL}\` со своим результатом. Его схема входа — форма, нужная скрипту; ваш ход завершится, как только результат принят. Не помещайте результат в текстовый ответ.`
+      : "- Завершайте ход самим результатом как финальным сообщением: без приветствий, подтверждений и пересказа сделанного. Если запрошен JSON, ответьте только JSON, без ограждения кода.",
     "",
-    "Task:",
+    "Задача:",
     prompt,
   ].join("\n")

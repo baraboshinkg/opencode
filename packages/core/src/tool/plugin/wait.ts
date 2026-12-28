@@ -30,7 +30,7 @@ export const OnHolding = EffectContext.Reference<Effect.Effect<void>>("@opencode
 })
 
 const description =
-  "Pause until a background job you started finishes. Call it only when you have no other work. It returns as soon as a job finishes, with that job's result, when a user message or automation arrives, or right away if nothing is running. After about 4.5 minutes it returns with the jobs still running and how long each has run; call it again to keep waiting. A result returned here isn't sent again as a <background-result>."
+  "Приостанавливает работу до завершения фоновой задачи, которую вы запустили. Вызывайте только когда у вас нет другой работы. Возвращает результат сразу после завершения задачи, при поступлении сообщения пользователя или автоматизации либо немедленно, если ничего не запущено. Примерно через 4,5 минуты возвращает ещё выполняющиеся задачи и время их работы; вызовите снова, чтобы продолжить ожидание. Результат, возвращённый здесь, не отправляется повторно как <background-result>."
 
 export const Input = Schema.Struct({})
 
@@ -46,7 +46,7 @@ export const formatElapsed = (ms: number): string => {
 }
 
 const jobLabel = (item: JobList.Item): string => {
-  if (item.kind === "codemode") return "Code Mode script"
+  if (item.kind === "codemode") return "Сценарий Code Mode"
   if (item.kind === "shell") return `shell: ${item.command.replace(/\s+/g, " ").trim().slice(0, 60)}`
   if (item.kind === "subagent")
     return `subagent (${item.agent}): ${item.description.replace(/\s+/g, " ").trim().slice(0, 60)}`

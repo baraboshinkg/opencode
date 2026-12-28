@@ -258,7 +258,7 @@ describe("experimental.artifacts service and tools", () => {
           text: `Large (${large.id} · 1 files); omitted: data.json (66560 bytes)`,
         })
         expect(rawTools.find((item) => item.id === "opencode_artifact_update")?.description).toContain(
-          "Files a read listed in omitted are kept unless you send that path",
+          "перечисленные при чтении в omitted, сохраняются",
         )
 
         // Update replaces files at the same ID and URL

@@ -137,7 +137,7 @@ const seedSynthetic = (sessionID: Session.ID, paths: string[]) =>
     const bus = yield* Bus.Service
     yield* bus.publish(SessionEvent.Synthetic, {
       sessionID,
-      text: `Instructions from: ${paths[0]}\nprior`,
+      text: `Инструкции из: ${paths[0]}\nprior`,
       description: `Loaded ${paths[0]}`,
       metadata: { instruction: { paths } },
     })
@@ -172,7 +172,7 @@ describe("SessionInstructions", () => {
       const firstInjected = yield* synthetics(sessionID)
       expect(firstInjected).toHaveLength(1)
       expect(firstInjected[0]!.text).toBe(
-        `Instructions from: ${deepPath}\ndeep-instructions\n\nInstructions from: ${subPath}\nsub-instructions`,
+        `Инструкции из: ${deepPath}\ndeep-instructions\n\nИнструкции из: ${subPath}\nsub-instructions`,
       )
       expect(firstInjected[0]!.description).toBe(
         `Loaded ${path.relative(dir, deepPath)}, ${path.relative(dir, subPath)}`,
@@ -197,7 +197,7 @@ describe("SessionInstructions", () => {
 
       const secondInjected = yield* synthetics(sessionID)
       expect(secondInjected).toHaveLength(2)
-      expect(secondInjected[1]!.text).toBe(`Instructions from: ${otherPath}\nother-instructions\nmore rules`)
+      expect(secondInjected[1]!.text).toBe(`Инструкции из: ${otherPath}\nother-instructions\nmore rules`)
       expect(secondInjected[1]!.description).toBe(`Loaded ${path.relative(dir, otherPath)}`)
       expect(secondInjected[1]!.metadata).toEqual({ instruction: { paths: [otherPath] } })
       expect(secondInjected.some((message) => message.text.includes("root-instructions"))).toBe(false)
@@ -224,7 +224,7 @@ describe("SessionInstructions", () => {
       const injected = yield* synthetics(sessionID)
       expect(injected).toHaveLength(1)
       expect(injected[0]!.text).toBe(
-        `Instructions from: ${deepClaude}\ndeep-claude\n\nInstructions from: ${subAgents}\nsub-agents`,
+        `Инструкции из: ${deepClaude}\ndeep-claude\n\nИнструкции из: ${subAgents}\nsub-agents`,
       )
     }),
   )
@@ -248,13 +248,13 @@ describe("SessionInstructions", () => {
       yield* executeTool(registry, readCall(sessionID, "call-claude", "sub/a.txt"))
       const first = yield* synthetics(sessionID)
       expect(first).toHaveLength(1)
-      expect(first[0]!.text).toBe(`Instructions from: ${subClaude}\nsub-claude`)
+      expect(first[0]!.text).toBe(`Инструкции из: ${subClaude}\nsub-claude`)
 
       yield* writeAgents(subAgents, "sub-agents")
       yield* executeTool(registry, readCall(sessionID, "call-agents", "sub/b.txt"))
       const second = yield* synthetics(sessionID)
       expect(second).toHaveLength(2)
-      expect(second[1]!.text).toBe(`Instructions from: ${subAgents}\nsub-agents`)
+      expect(second[1]!.text).toBe(`Инструкции из: ${subAgents}\nsub-agents`)
       expect(second[1]!.metadata).toEqual({ instruction: { paths: [subAgents] } })
 
       // Once AGENTS.md (index 0) is injected, later reads in sub/ skip probing cleanly.
@@ -313,7 +313,7 @@ describe("SessionInstructions", () => {
 
         const firstInjected = yield* synthetics(sessionID)
         expect(firstInjected).toHaveLength(1)
-        expect(firstInjected[0]!.text).toBe(`Instructions from: ${pkgPath}\npkg-instructions`)
+        expect(firstInjected[0]!.text).toBe(`Инструкции из: ${pkgPath}\npkg-instructions`)
         expect(firstInjected[0]!.description).toBe(`Loaded ${path.relative(dir, pkgPath)}`)
         expect(firstInjected[0]!.metadata).toEqual({ instruction: { paths: [pkgPath] } })
         expect(firstInjected[0]!.text).not.toContain("root-instructions")
@@ -385,7 +385,7 @@ describe("SessionInstructions", () => {
     const synthetic = SessionMessage.Synthetic.make({
       id: SessionMessage.ID.make("msg_synthetic"),
       type: "synthetic",
-      text: "Instructions from: /repo/sub/AGENTS.md\ncontent",
+      text: "Инструкции из: /repo/sub/AGENTS.md\ncontent",
       description: "Loaded /repo/sub/AGENTS.md",
       metadata: { instruction: { paths: ["/repo/sub/AGENTS.md"] } },
       time: { created },
@@ -393,7 +393,7 @@ describe("SessionInstructions", () => {
     const messages = toLLMMessages([synthetic], model)
     expect(messages).toHaveLength(1)
     expect(messages[0]!.role).toBe("user")
-    expect(messages[0]!.content).toEqual([{ type: "text", text: "Instructions from: /repo/sub/AGENTS.md\ncontent" }])
+    expect(messages[0]!.content).toEqual([{ type: "text", text: "Инструкции из: /repo/sub/AGENTS.md\ncontent" }])
   })
 
   it.live("discovers and injects AGENTS.md walking upward on a paired Windows machine", () =>
@@ -429,9 +429,9 @@ describe("SessionInstructions", () => {
       expect(first).toHaveLength(1)
       expect(first[0]!.text).toBe(
         [
-          "Instructions from: win:C:\\repo\\sub\\AGENTS.md\nsub-rules",
-          "Instructions from: win:C:\\repo\\AGENTS.md\nrepo-rules",
-          "Instructions from: win:C:\\AGENTS.md\ndrive-root",
+          "Инструкции из: win:C:\\repo\\sub\\AGENTS.md\nsub-rules",
+          "Инструкции из: win:C:\\repo\\AGENTS.md\nrepo-rules",
+          "Инструкции из: win:C:\\AGENTS.md\ndrive-root",
         ].join("\n\n"),
       )
       expect(first[0]!.metadata).toEqual({
@@ -451,7 +451,7 @@ describe("SessionInstructions", () => {
       yield* executeTool(registry, readCall(sessionID, "call-win-other", "win:C:\\repo\\other\\file2.ts"))
       const second = yield* synthetics(sessionID)
       expect(second).toHaveLength(2)
-      expect(second[1]!.text).toBe("Instructions from: win:C:\\repo\\other\\AGENTS.md\nother-rules")
+      expect(second[1]!.text).toBe("Инструкции из: win:C:\\repo\\other\\AGENTS.md\nother-rules")
       const probed = worker.received.flatMap((msg) => (msg.type === "fs" && msg.call === "read" ? [msg.path] : []))
       expect(probed).not.toContain("C:\\repo\\AGENTS.md")
       expect(probed).not.toContain("C:\\AGENTS.md")
@@ -501,8 +501,8 @@ describe("SessionInstructions", () => {
       expect(afterUnc).toHaveLength(2)
       expect(afterUnc[1]!.text).toBe(
         [
-          "Instructions from: win-case:\\\\server\\share\\repo\\AGENTS.md\nshare-repo",
-          "Instructions from: win-case:\\\\server\\share\\AGENTS.md\nshare-root",
+          "Инструкции из: win-case:\\\\server\\share\\repo\\AGENTS.md\nshare-repo",
+          "Инструкции из: win-case:\\\\server\\share\\AGENTS.md\nshare-root",
         ].join("\n\n"),
       )
     }),
@@ -546,7 +546,7 @@ describe("SessionInstructions", () => {
 
         const injected = yield* synthetics(sessionID)
         expect(injected).toHaveLength(1)
-        expect(injected[0]!.text).toBe(`Instructions from: ${subPath}\nlocal-sub-rules`)
+        expect(injected[0]!.text).toBe(`Инструкции из: ${subPath}\nlocal-sub-rules`)
         expect(injected[0]!.text).not.toContain("local-root-rules")
       }),
   )
@@ -576,8 +576,8 @@ describe("SessionInstructions", () => {
       expect(injected1).toHaveLength(1)
       expect(injected1[0]!.text).toBe(
         [
-          "Instructions from: pro:/home/worker/code/opencode/packages/app/CLAUDE.md\napp-claude",
-          "Instructions from: pro:/home/worker/code/opencode/AGENTS.md\nopencode-root",
+          "Инструкции из: pro:/home/worker/code/opencode/packages/app/CLAUDE.md\napp-claude",
+          "Инструкции из: pro:/home/worker/code/opencode/AGENTS.md\nopencode-root",
         ].join("\n\n"),
       )
 
@@ -592,7 +592,7 @@ describe("SessionInstructions", () => {
       const injected2 = yield* synthetics(s2)
       expect(injected2).toHaveLength(1)
       expect(injected2[0]!.text).toBe(
-        "Instructions from: pro:/home/worker/code/opencode/packages/app/CLAUDE.md\napp-claude",
+        "Инструкции из: pro:/home/worker/code/opencode/packages/app/CLAUDE.md\napp-claude",
       )
     }),
   )
@@ -627,8 +627,8 @@ describe("SessionInstructions", () => {
       expect(injected).toHaveLength(1)
       expect(injected[0]!.text).toBe(
         [
-          "Instructions from: home-bound:/home/worker/code/app/AGENTS.md\napp-rules",
-          "Instructions from: home-bound:/home/worker/AGENTS.md\nhome-rules",
+          "Инструкции из: home-bound:/home/worker/code/app/AGENTS.md\napp-rules",
+          "Инструкции из: home-bound:/home/worker/AGENTS.md\nhome-rules",
         ].join("\n\n"),
       )
       expect(injected[0]!.text).not.toContain("root-outside-home")
@@ -678,8 +678,8 @@ describe("SessionInstructions", () => {
       expect(injected).toHaveLength(1)
       expect(injected[0]!.text).toBe(
         [
-          "Instructions from: home-cwd-bound:/home/worker/code/other/AGENTS.md\nother-rules",
-          "Instructions from: home-cwd-bound:/home/worker/AGENTS.md\nhome-rules",
+          "Инструкции из: home-cwd-bound:/home/worker/code/other/AGENTS.md\nother-rules",
+          "Инструкции из: home-cwd-bound:/home/worker/AGENTS.md\nhome-rules",
         ].join("\n\n"),
       )
       expect(injected[0]!.text).not.toContain("root-outside-home")
@@ -757,7 +757,7 @@ describe("SessionInstructions", () => {
 
             const injected = yield* synthetics(sessionID)
             expect(injected).toHaveLength(1)
-            expect(injected[0]!.text).toBe(`Instructions from: ${subPath}\nsub-rules`)
+            expect(injected[0]!.text).toBe(`Инструкции из: ${subPath}\nsub-rules`)
             expect(injected[0]!.text).not.toContain("location-root-rules")
             expect(injected[0]!.text).not.toContain("above-location-rules")
           }).pipe(Effect.provide(localLayer))
@@ -818,7 +818,7 @@ describe("SessionInstructions", () => {
         yield* executeTool(registry, readCall(sessionID, "call-wrk", "sub/file.ts"))
         const injected = yield* synthetics(sessionID)
         expect(injected).toHaveLength(1)
-        expect(injected[0]!.text).toBe("Instructions from: /workspace/sub/AGENTS.md\nworkspace-sub")
+        expect(injected[0]!.text).toBe("Инструкции из: /workspace/sub/AGENTS.md\nworkspace-sub")
         expect(injected[0]!.description).toBe("Loaded sub/AGENTS.md")
       }).pipe(Effect.provide(wrkLayer))
     },
