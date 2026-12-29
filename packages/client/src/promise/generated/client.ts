@@ -348,6 +348,11 @@ import type {
   ExperimentalPushSessionRemoveOutput,
   ExperimentalPushSettingsSetInput,
   ExperimentalPushSettingsSetOutput,
+  ExperimentalImageLimitGetOutput,
+  ExperimentalImageLimitWriteInput,
+  ExperimentalImageLimitWriteOutput,
+  ExperimentalImageLimitResetInput,
+  ExperimentalImageLimitResetOutput,
   ExperimentalSpaceWriteInput,
   ExperimentalSpaceWriteOutput,
   ExperimentalSpaceSyncInput,
@@ -2355,6 +2360,43 @@ export function make(options: ClientOptions) {
               requestOptions,
             ).then((value) => value.data),
         },
+      },
+      imageLimit: {
+        get: (requestOptions?: RequestOptions) =>
+          request<ExperimentalImageLimitGetOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/image-limit`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        write: (input: ExperimentalImageLimitWriteInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalImageLimitWriteOutput>(
+            {
+              method: "PUT",
+              path: `/api/experimental/image-limit`,
+              body: { providerID: input["providerID"], limitMiB: input["limitMiB"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        reset: (input: ExperimentalImageLimitResetInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalImageLimitResetOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/image-limit/reset`,
+              body: { providerID: input["providerID"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403],
+              empty: false,
+            },
+            requestOptions,
+          ),
       },
       space: {
         write: (input: ExperimentalSpaceWriteInput, requestOptions?: RequestOptions) =>

@@ -17230,6 +17230,170 @@
         }
       }
     },
+    "/api/experimental/image-limit": {
+      "get": {
+        "tags": ["experimental"],
+        "operationId": "experimental.imageLimit.get",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ImageLimit.Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageLimit.Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental. Return saved per-provider image request budgets. `available` is false on servers that do not own this setting.",
+        "summary": "Read image request limits"
+      },
+      "put": {
+        "tags": ["experimental"],
+        "operationId": "experimental.imageLimit.write",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ImageLimit.Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageLimit.Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental. Set a provider's image request trigger in MiB (1 to 240), or pass null to reset it to the default. Available only on the managed desktop server.",
+        "summary": "Set a provider image request limit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageLimit.Write"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/image-limit/reset": {
+      "post": {
+        "tags": ["experimental"],
+        "operationId": "experimental.imageLimit.reset",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ImageLimit.Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageLimit.Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental. Remove a provider's saved image request limit so it uses the default. Available only on the managed desktop server.",
+        "summary": "Reset a provider image request limit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageLimit.Reset"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/experimental/space/write": {
       "post": {
         "tags": ["experimental"],
@@ -25152,6 +25316,70 @@
         "required": ["data"],
         "additionalProperties": false
       },
+      "ImageLimit.LimitMiB": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 240
+      },
+      "ImageLimit.ProviderID": {
+        "type": "string",
+        "pattern": "^[^\\s\\u0000]{1,256}$"
+      },
+      "ImageLimit.Reset": {
+        "type": "object",
+        "properties": {
+          "providerID": {
+            "$ref": "#/components/schemas/ImageLimit.ProviderID"
+          }
+        },
+        "required": ["providerID"],
+        "additionalProperties": false
+      },
+      "ImageLimit.Snapshot": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ImageLimit.LimitMiB"
+            }
+          },
+          "defaultMiB": {
+            "$ref": "#/components/schemas/ImageLimit.LimitMiB"
+          },
+          "minimumMiB": {
+            "$ref": "#/components/schemas/ImageLimit.LimitMiB"
+          },
+          "maximumMiB": {
+            "$ref": "#/components/schemas/ImageLimit.LimitMiB"
+          }
+        },
+        "required": ["available", "values", "defaultMiB", "minimumMiB", "maximumMiB"],
+        "additionalProperties": false
+      },
+      "ImageLimit.Write": {
+        "type": "object",
+        "properties": {
+          "providerID": {
+            "$ref": "#/components/schemas/ImageLimit.ProviderID"
+          },
+          "limitMiB": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageLimit.LimitMiB"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["providerID", "limitMiB"],
+        "additionalProperties": false
+      },
       "Instruction.Hash": {
         "type": "string",
         "pattern": "^[a-f0-9]{64}$"
@@ -29181,6 +29409,16 @@
                 "type": "object",
                 "properties": {
                   "persistentPty": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "imageLimitSetting": {
                     "anyOf": [
                       {
                         "type": "boolean"

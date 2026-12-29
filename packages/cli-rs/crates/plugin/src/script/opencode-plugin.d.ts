@@ -2259,6 +2259,18 @@ declare module "opencode:plugin" {
     status: "running"
   }
 
+  export type ImageLimitLimitMiB = number
+
+  export type ImageLimitProviderID = string
+
+  export type ImageLimitSnapshot = {
+    available: boolean
+    values: Record<string, ImageLimitLimitMiB>
+    defaultMiB: ImageLimitLimitMiB
+    minimumMiB: ImageLimitLimitMiB
+    maximumMiB: ImageLimitLimitMiB
+  }
+
   export type InstallationUpdateAvailable = _Event1<"installation.update-available", {
     version: string
   }>
@@ -3277,6 +3289,7 @@ declare module "opencode:plugin" {
     }
     capabilities?: {
       persistentPty?: boolean | null
+      imageLimitSetting?: boolean | null
     } | null
   }
 
@@ -5229,6 +5242,16 @@ declare module "opencode:plugin" {
             id: string
           }) => Promise<GenerateVideoJob>
         }
+      }
+      imageLimit: {
+        get: (input?: {}) => Promise<ImageLimitSnapshot>
+        reset: (input: {
+          providerID: ImageLimitProviderID
+        }) => Promise<ImageLimitSnapshot>
+        write: (input: {
+          providerID: ImageLimitProviderID
+          limitMiB: ImageLimitLimitMiB | null
+        }) => Promise<ImageLimitSnapshot>
       }
       integration: {
         wellknown: {

@@ -11,6 +11,7 @@ import { SpaceEndpoints } from "./space.js"
 import { MediaGetEndpoint } from "./media.js"
 import { PersistentPtyGroup } from "./persistent-pty.js"
 import { PushEndpoints } from "./push.js"
+import { ImageLimitEndpoints } from "./settings.js"
 
 /** `server.experimental`: routes under /api/experimental, without compatibility guarantees. */
 export const ExperimentalGroup = PersistentPtyGroup.add(
@@ -24,6 +25,7 @@ export const ExperimentalGroup = PersistentPtyGroup.add(
   ...JobEndpoints,
   ...MachineEndpoints,
   ...PushEndpoints,
+  ...ImageLimitEndpoints,
   ...SpaceEndpoints,
   ScratchEndpoint,
 )

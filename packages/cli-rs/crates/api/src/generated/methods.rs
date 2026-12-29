@@ -236,6 +236,15 @@ impl Client {
     endpoint!(" `PUT /api/experimental/push/session/:sessionID` (`push.session.set`)", experimental_push_session_set, experimental_push_session_set_call, data, ExperimentalPushSessionSetOutput, input: ExperimentalPushSessionSetInput);
     endpoint!(" `DELETE /api/experimental/push/session/:sessionID` (`push.session.remove`)", experimental_push_session_remove, experimental_push_session_remove_call, empty, (), input: ExperimentalPushSessionRemoveInput);
     endpoint!(" `PUT /api/experimental/push/settings` (`push.settings.set`)", experimental_push_settings_set, experimental_push_settings_set_call, data, ExperimentalPushSettingsSetOutput, input: ExperimentalPushSettingsSetInput);
+    endpoint!(
+        " `GET /api/experimental/image-limit` (`imageLimit.get`)",
+        experimental_image_limit_get,
+        experimental_image_limit_get_call,
+        json,
+        ExperimentalImageLimitGetOutput
+    );
+    endpoint!(" `PUT /api/experimental/image-limit` (`imageLimit.write`)", experimental_image_limit_write, experimental_image_limit_write_call, json, ExperimentalImageLimitWriteOutput, input: ExperimentalImageLimitWriteInput);
+    endpoint!(" `POST /api/experimental/image-limit/reset` (`imageLimit.reset`)", experimental_image_limit_reset, experimental_image_limit_reset_call, json, ExperimentalImageLimitResetOutput, input: ExperimentalImageLimitResetInput);
     endpoint!(" `POST /api/experimental/space/write` (`space.write`)", experimental_space_write, experimental_space_write_call, json, ExperimentalSpaceWriteOutput, input: ExperimentalSpaceWriteInput);
     endpoint!(" `POST /api/experimental/space/sync` (`space.sync`)", experimental_space_sync, experimental_space_sync_call, json, ExperimentalSpaceSyncOutput, input: ExperimentalSpaceSyncInput);
     endpoint!(" `POST /api/experimental/space/subscribe` (`space.subscribe`)", experimental_space_subscribe, experimental_space_subscribe_call, empty, (), input: ExperimentalSpaceSubscribeInput);

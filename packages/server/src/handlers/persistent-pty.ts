@@ -5,6 +5,7 @@ import { PersistentPty } from "@opencode/core/persistent-pty"
 import { Plugin } from "@opencode/core/plugin/service"
 import { PtyTicket } from "@opencode/core/pty/ticket"
 import { Session } from "@opencode/core/session"
+import { SessionImageLimit } from "@opencode/core/session/image-limit"
 import { ShellSelect } from "@opencode/core/shell/select"
 import {
   ForbiddenError,
@@ -62,6 +63,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const pty = yield* PersistentPty.Service
     const locations = yield* LocationServiceMap.Service
     const sessions = yield* Session.Service
+    const imageLimit = yield* SessionImageLimit.Service
     const signal = yield* ServerHandoff.Service
     const endpoint = yield* makePersistentPtyHandoff({ pty, handoff: signal })
     const artifact = yield* makeArtifact
@@ -109,6 +111,13 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("push.session.set", (ctx) => push.setSessionBell(ctx.params.sessionID, ctx.payload))
       .handle("push.session.remove", (ctx) => push.removeSessionBell(ctx.params.sessionID))
       .handle("push.settings.set", (ctx) => push.setSettings(ctx.payload))
+      .handle("imageLimit.get", () => imageLimit.read())
+      .handle("imageLimit.write", (ctx) =>
+        imageLimit.write(ctx.payload.providerID, ctx.payload.limitMiB).pipe(mapImageLimitError),
+      )
+      .handle("imageLimit.reset", (ctx) =>
+        imageLimit.reset(ctx.payload.providerID).pipe(mapImageLimitError),
+      )
       .handle("location.scratch", (ctx) => scratch(ctx.request))
       .handle("space.write", (ctx) => space.write(ctx.payload.changes))
       .handle("space.sync", (ctx) => space.sync(ctx.payload.spaces))
@@ -342,6 +351,17 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
 
 const mapUnavailable = <A>(effect: Effect.Effect<A, PersistentPty.UnavailableError>) =>
   effect.pipe(Effect.catchTag("PersistentPty.UnavailableError", unavailable))
+
+const mapImageLimitError = <A>(effect: Effect.Effect<A, SessionImageLimit.Error>) =>
+  effect.pipe(
+    Effect.catchTags({
+      "SessionImageLimit.InvalidProviderError": (error) =>
+        new InvalidRequestError({ message: error.message, kind: "invalid_provider", field: "providerID" }),
+      "SessionImageLimit.InvalidLimitError": (error) =>
+        new InvalidRequestError({ message: error.message, kind: "invalid_limit", field: "limitMiB" }),
+      "SessionImageLimit.UnavailableError": (error) => new ForbiddenError({ message: error.message }),
+    }),
+  )
 
 const mapTerminalError = <A>(effect: Effect.Effect<A, PersistentPty.NotFoundError | PersistentPty.UnavailableError>) =>
   effect.pipe(

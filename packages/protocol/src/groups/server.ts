@@ -16,6 +16,7 @@ export const ServerInfo = Schema.Struct({
   capabilities: Schema.optional(
     Schema.Struct({
       persistentPty: Schema.optional(Schema.Boolean),
+      imageLimitSetting: Schema.optional(Schema.Boolean),
     }),
   ),
 }).annotate({ identifier: "ServerInfo" })

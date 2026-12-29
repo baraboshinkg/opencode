@@ -24,6 +24,7 @@ import {
   Fiber,
   FiberMap,
   Layer,
+  Option,
   Result,
   Scope,
   Stream,
@@ -43,6 +44,8 @@ import { SessionCompactionSubagents } from "./compaction-subagents.js"
 import type { SessionContext } from "./context.js"
 import { SessionEvent } from "./event.js"
 import { SessionHistory } from "./history.js"
+import { SessionImageLimit } from "./image-limit.js"
+import { MediaLimit } from "./media-limit.js"
 import { SessionCompactionMaterials } from "./compaction-materials.js"
 import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
@@ -301,6 +304,18 @@ export const layer = Layer.effect(
     const db = (yield* Database.Service).db
     const requests = yield* SessionModelRequest.Service
     const store = yield* SessionStore.Service
+    const imageLimits = Option.getOrUndefined(yield* Effect.serviceOption(SessionImageLimit.Service))
+    const mediaLimits = Option.getOrUndefined(yield* Effect.serviceOption(MediaLimit.Service))
+
+    const imageWindowFor = Effect.fnUntraced(function* (context: SessionContext.Loaded) {
+      const configuredMiB = imageLimits === undefined ? undefined : yield* imageLimits.setting(context.model.ref.providerID)
+      const learnedTrigger = mediaLimits?.bounds(context.session.id, context.model)?.totalBytes?.trigger
+      return SessionImageLimit.window({
+        configuredMiB,
+        transport: context.model.transport,
+        learnedTrigger,
+      })
+    })
 
     const scope = yield* Scope.Scope
     const precomputed = new Map<SessionSchema.ID, Precomputed>()
@@ -391,9 +406,10 @@ export const layer = Layer.effect(
 
       // Only the user compacts when automatic compaction is off, overflow included.
       if (trigger.reason !== "manual" && !settings.auto) return { status: "skipped" }
+      const imageWindow = yield* imageWindowFor(context)
       if (
         trigger.reason === "auto" &&
-        !due(context, calculateCeiling(context.model.limit, settings.buffer), trigger.estimate)
+        !due(context, calculateCeiling(context.model.limit, settings.buffer), trigger.estimate, imageWindow)
       )
         return { status: "skipped" }
       const held = precomputed.get(context.session.id)
@@ -403,7 +419,7 @@ export const layer = Layer.effect(
       // The provider just rejected this context, so the estimate ran low; the first attempt already aims below it.
       const budget =
         trigger.reason === "overflow"
-          ? Math.min(model.cap, Math.floor(total(trigger.estimate ?? estimatePrompt(context)) * SHRINK_STEPS[0]))
+          ? Math.min(model.cap, Math.floor(total(trigger.estimate ?? estimatePrompt(context, imageWindow)) * SHRINK_STEPS[0]))
           : model.cap
 
       const selected = model.context === context ? trigger : { ...trigger, context: model.context }
@@ -448,7 +464,7 @@ export const layer = Layer.effect(
       // An unknown window has an infinite ceiling, which this never reaches. Past the ceiling it still starts: at the
       // end of a turn, the next prompt then swaps it in instead of waiting for a summary.
       const ceiling = calculateCeiling(context.model.limit, settings.buffer)
-      const estimate = options?.estimate ?? estimatePrompt(context)
+      const estimate = options?.estimate ?? estimatePrompt(context, yield* imageWindowFor(context))
       const first = context.messages.find((message) => hasMeasuredPrompt(message, context.model.ref))
       const cycleStart = first?.type === "assistant" && first.tokens ? promptTokens(first.tokens) : 0
       const window = options?.idle ? yield* idleWindow(context, options.idle) : undefined
@@ -598,7 +614,12 @@ export const layer = Layer.effect(
       return { ...exit.value, metadata: { keepID: held.keepID, ...exit.value.metadata } }
     })
 
-    const due = (context: SessionContext.Loaded, ceiling: number, estimate?: Estimate) => {
+    const due = (
+      context: SessionContext.Loaded,
+      ceiling: number,
+      estimate?: Estimate,
+      imageWindow = SessionImageLimit.window(),
+    ) => {
       const messages = context.messages
       // A compaction just completed; let the runner rebuild the request from it first.
       const last = messages.at(-1)
@@ -606,7 +627,7 @@ export const layer = Layer.effect(
       // An encrypted native window estimates as nothing, so wait for a response to measure it.
       const measured = messages.findLastIndex((message) => hasMeasuredPrompt(message, context.model.ref))
       if (measured < messages.findLastIndex(SessionHistory.isNativeCompaction)) return false
-      return total(estimate ?? estimatePrompt(context)) >= ceiling
+      return total(estimate ?? estimatePrompt(context, imageWindow)) >= ceiling
     }
 
     /**
@@ -655,7 +676,10 @@ export const layer = Layer.effect(
       // estimate of what came after it. Characters overstate a conversation whose old reasoning the provider drops.
       // A hook can still make this request larger than that count; the provider then rejects it and it is resent as
       // text. An overflow already proved the count low, so it keeps the character estimate.
-      const measured = trigger.reason === "overflow" ? undefined : measuredPrompt({ ...context, messages })
+      const measured =
+        trigger.reason === "overflow"
+          ? undefined
+          : measuredPrompt({ ...context, messages }, yield* imageWindowFor(context))
 
       // Hooks saw the request without the summary prompt, so it is appended here. A reply that ignores the
       // template gets one reminder before it counts as a failure.
@@ -751,7 +775,7 @@ export const layer = Layer.effect(
         if (ai.canCompact(request, { mechanism: "trigger" })) {
           return Effect.gen(function* () {
             const history = yield* SessionHistory.load(db, context.session.id, "local").pipe(Effect.orDie)
-            const retained = recentUserMessages(history, context.model, keep)
+            const retained = recentUserMessages(history, context.model, keep, yield* imageWindowFor(context))
             const response = yield* llm
               .compact(request, { ...prepared.options, mechanism: "trigger" })
               .pipe(Effect.provideContext(prepared.context ?? Context.empty()))
@@ -1327,6 +1351,7 @@ export const recentUserMessages = (
   messages: ReadonlyArray<SessionMessage.Info>,
   model: Pick<SessionContext.Loaded["model"], "ref" | "capabilities" | "model">,
   keep: number,
+  imageWindow: SessionImageLimit.Window = SessionImageLimit.window(),
 ) => {
   const users = messages.filter(isTaskInput).map((message) => ({ ...message, skills: undefined }))
   const sendable = SessionModelRequest.boundMedia(
@@ -1336,16 +1361,24 @@ export const recentUserMessages = (
       model.model.provider,
       model.model.api.name,
     ),
+    undefined,
+    imageWindow,
   )
   return sendable.slice(oldestToDrop(sendable, estimateMessage, keep))
 }
 
 const total = (estimate: Estimate) => estimate.measured + estimate.estimated
 
-export const estimateContext = (context: SessionContext.Loaded) => total(estimatePrompt(context))
+export const estimateContext = (
+  context: SessionContext.Loaded,
+  imageWindow: SessionImageLimit.Window = SessionImageLimit.window(),
+) => total(estimatePrompt(context, imageWindow))
 
 /** The size of the prompt `context` sends. */
-export const estimatePrompt = (context: SessionContext.Loaded): Estimate => {
+export const estimatePrompt = (
+  context: SessionContext.Loaded,
+  imageWindow: SessionImageLimit.Window = SessionImageLimit.window(),
+): Estimate => {
   const anchorIndex = context.messages.findLastIndex((message) => hasMeasuredPrompt(message, context.model.ref))
   const anchor = context.messages[anchorIndex]
   const base = transcript(context, context.messages.slice(Math.max(0, anchorIndex)))
@@ -1359,6 +1392,8 @@ export const estimatePrompt = (context: SessionContext.Loaded): Estimate => {
       context.model.model.provider,
       context.model.model.api.name,
     ),
+    undefined,
+    imageWindow,
   )
   // The anchor's usage covers its own output, but not its local tool results, which the provider never saw.
   const unmeasured = sent.filter((message) => message.role !== "assistant" || message.id !== anchor?.id)
@@ -1418,7 +1453,10 @@ const hasMeasuredPrompt = (message: SessionMessage.Info, model: SessionContext.L
   promptTokens(message.tokens) > 0
 
 /** The prompt size, only while the model, variant and agent that were measured still match; they shape the request. */
-const measuredPrompt = (context: SessionContext.Loaded) => {
+const measuredPrompt = (
+  context: SessionContext.Loaded,
+  imageWindow: SessionImageLimit.Window = SessionImageLimit.window(),
+) => {
   const anchor = context.messages.findLast((message) => hasMeasuredPrompt(message, context.model.ref))
   if (
     anchor?.type !== "assistant" ||
@@ -1427,7 +1465,7 @@ const measuredPrompt = (context: SessionContext.Loaded) => {
     anchor.agent !== context.agent.id
   )
     return undefined
-  return estimatePrompt(context)
+  return estimatePrompt(context, imageWindow)
 }
 
 /**

@@ -344,6 +344,11 @@ import type {
   ExperimentalPushSessionRemoveOutput,
   ExperimentalPushSettingsSetInput,
   ExperimentalPushSettingsSetOutput,
+  ExperimentalImageLimitGetOutput,
+  ExperimentalImageLimitWriteInput,
+  ExperimentalImageLimitWriteOutput,
+  ExperimentalImageLimitResetInput,
+  ExperimentalImageLimitResetOutput,
   ExperimentalSpaceWriteInput,
   ExperimentalSpaceWriteOutput,
   ExperimentalSpaceSyncInput,
@@ -2225,6 +2230,23 @@ const EndpointExperimentalPushSettingsSet =
       ),
     )
 
+const EndpointExperimentalImageLimitGet = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalImageLimitGetOutput>()(raw["imageLimit.get"]({}).pipe(Effect.mapError(mapClientError)))
+
+const EndpointExperimentalImageLimitWrite =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalImageLimitWriteInput) =>
+    preserveEffect<ExperimentalImageLimitWriteOutput>()(
+      raw["imageLimit.write"]({ payload: { providerID: input["providerID"], limitMiB: input["limitMiB"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalImageLimitReset =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalImageLimitResetInput) =>
+    preserveEffect<ExperimentalImageLimitResetOutput>()(
+      raw["imageLimit.reset"]({ payload: { providerID: input["providerID"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const EndpointExperimentalSpaceWrite =
   (raw: RawClient["server.experimental"]) => (input: ExperimentalSpaceWriteInput) =>
     preserveEffect<ExperimentalSpaceWriteOutput>()(
@@ -2329,6 +2351,11 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     },
     session: { set: EndpointExperimentalPushSessionSet(raw), remove: EndpointExperimentalPushSessionRemove(raw) },
     settings: { set: EndpointExperimentalPushSettingsSet(raw) },
+  },
+  imageLimit: {
+    get: EndpointExperimentalImageLimitGet(raw),
+    write: EndpointExperimentalImageLimitWrite(raw),
+    reset: EndpointExperimentalImageLimitReset(raw),
   },
   space: {
     write: EndpointExperimentalSpaceWrite(raw),

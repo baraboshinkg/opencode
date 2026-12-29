@@ -4481,10 +4481,13 @@ describe("SessionRunnerLLM", () => {
       })
       yield* s.resume
     }
-    expect(s.requests.map(countImages)).toEqual([1, 2, 3, 4, 1])
+    // The learned payload cap aims at 60% of the sent bytes, so two of the four small images remain.
+    expect(s.requests.map(countImages)).toEqual([1, 2, 3, 4, 2])
 
-    // Text-only payload-too-large after no media remains falls back to overflow compaction.
+    // With the 60% target, the learned cap takes two trims to remove the remaining images; the text-only
+    // payload-too-large after no media remains then falls back to overflow compaction.
     yield* s.llm.push(
+      Stream.fail(payloadTooLarge()),
       Stream.fail(payloadTooLarge()),
       Stream.fail(payloadTooLarge()),
       TestLLM.text("## Objective\n- Compacted", "summary"),

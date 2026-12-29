@@ -14,6 +14,8 @@ pub struct ServerInfoPaths {
 pub struct ServerInfoCapabilities {
     #[serde(rename = "persistentPty", default, skip_serializing_if = "Option::is_none")]
     pub persistent_pty: Option<bool>,
+    #[serde(rename = "imageLimitSetting", default, skip_serializing_if = "Option::is_none")]
+    pub image_limit_setting: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -13198,6 +13200,45 @@ pub struct ExperimentalPushSettingsSetInput {
 
 /// Output of `Client::experimental_push_settings_set`.
 pub type ExperimentalPushSettingsSetOutput = PushSettings;
+
+/// `ImageLimit.LimitMiB`
+pub type ImageLimitLimitMiB = i64;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ImageLimitSnapshot {
+    pub available: bool,
+    pub values: IndexMap<String, ImageLimitLimitMiB>,
+    #[serde(rename = "defaultMiB")]
+    pub default_mi_b: ImageLimitLimitMiB,
+    #[serde(rename = "minimumMiB")]
+    pub minimum_mi_b: ImageLimitLimitMiB,
+    #[serde(rename = "maximumMiB")]
+    pub maximum_mi_b: ImageLimitLimitMiB,
+}
+
+/// Output of `Client::experimental_image_limit_get`.
+pub type ExperimentalImageLimitGetOutput = ImageLimitSnapshot;
+
+string_type!(ImageLimitProviderID, "`ImageLimit.ProviderID`");
+
+/// Input of `Client::experimental_image_limit_write`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalImageLimitWriteInput {
+    pub provider_id: ImageLimitProviderID,
+    pub limit_mi_b: Option<ImageLimitLimitMiB>,
+}
+
+/// Output of `Client::experimental_image_limit_write`.
+pub type ExperimentalImageLimitWriteOutput = ImageLimitSnapshot;
+
+/// Input of `Client::experimental_image_limit_reset`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalImageLimitResetInput {
+    pub provider_id: ImageLimitProviderID,
+}
+
+/// Output of `Client::experimental_image_limit_reset`.
+pub type ExperimentalImageLimitResetOutput = ImageLimitSnapshot;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SpaceChange {

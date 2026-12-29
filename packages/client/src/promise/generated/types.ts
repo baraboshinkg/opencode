@@ -6,7 +6,7 @@ export type ServerInfo = {
   hostname?: string | undefined
   urls: Array<string>
   paths: { tmp: string }
-  capabilities?: { persistentPty?: boolean | undefined } | undefined
+  capabilities?: { persistentPty?: boolean | undefined; imageLimitSetting?: boolean | undefined } | undefined
 }
 
 export type PairingCode = { code: string; expires_in: number }
@@ -506,6 +506,8 @@ export type PushPlatform = "android" | "ios"
 export type PushLevel = "all" | "attention" | "none"
 
 export type PushRegistered = { publicKey: string }
+
+export type ImageLimitLimitMiB = number
 
 export type SpaceCursor = string
 
@@ -1361,6 +1363,14 @@ export type MachineUpdateResult = {
 export type PushDeviceSettings = { default: PushLevel }
 
 export type PushBell = { level: PushLevel; until?: number }
+
+export type ImageLimitSnapshot = {
+  available: boolean
+  values: { [x: string]: ImageLimitLimitMiB }
+  defaultMiB: ImageLimitLimitMiB
+  minimumMiB: ImageLimitLimitMiB
+  maximumMiB: ImageLimitLimitMiB
+}
 
 export type VcsInfo = { provider?: string; branch: VcsBranch }
 
@@ -5777,6 +5787,16 @@ export type ExperimentalPushSessionRemoveOutput = void
 export type ExperimentalPushSettingsSetInput = { readonly paused: boolean; readonly until?: number | undefined }
 
 export type ExperimentalPushSettingsSetOutput = { data: PushSettings }["data"]
+
+export type ExperimentalImageLimitGetOutput = ImageLimitSnapshot
+
+export type ExperimentalImageLimitWriteInput = { readonly providerID: string; readonly limitMiB: number | null }
+
+export type ExperimentalImageLimitWriteOutput = ImageLimitSnapshot
+
+export type ExperimentalImageLimitResetInput = { readonly providerID: string }
+
+export type ExperimentalImageLimitResetOutput = ImageLimitSnapshot
 
 export type ExperimentalSpaceWriteInput = {
   readonly changes: ReadonlyArray<{ readonly space: string; readonly key: string; readonly value: string | null }>

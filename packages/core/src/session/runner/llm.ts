@@ -33,6 +33,7 @@ import { SessionStore } from "../store.js"
 import { SessionMessageTable } from "../sql.js"
 import { SessionTitle } from "../title.js"
 import { MediaLimit } from "../media-limit.js"
+import { SessionImageLimit } from "../image-limit.js"
 import { ThinkingSignature } from "../thinking-signature.js"
 import { toSessionError } from "../to-session-error.js"
 import { DrainResult, reach, Service, type Interface, type Position } from "./index.js"
@@ -85,6 +86,16 @@ const layer = Layer.effect(
     const handoff = yield* ServerHandoff.Service
     const repl = yield* CodeModeRepl.Service
     const mediaLimits = yield* MediaLimit.Service
+    const imageLimits = Option.getOrUndefined(yield* Effect.serviceOption(SessionImageLimit.Service))
+    const imageWindowFor = Effect.fnUntraced(function* (context: SessionContext.Loaded) {
+      const configuredMiB = imageLimits === undefined ? undefined : yield* imageLimits.setting(context.model.ref.providerID)
+      const learnedTrigger = mediaLimits.bounds(context.session.id, context.model)?.totalBytes?.trigger
+      return SessionImageLimit.window({
+        configuredMiB,
+        transport: context.model.transport,
+        learnedTrigger,
+      })
+    })
     const signatures = yield* ThinkingSignature.Service
     // Title generation starts once input is visible and must not delay model execution.
     const titles = yield* FiberMap.make<SessionSchema.ID, void, never>()
@@ -342,7 +353,7 @@ const layer = Layer.effect(
             Effect.flatMap(retryAttempt === undefined ? loadContext : context.load),
           ))
         initial = undefined
-        const checkedEstimate = SessionCompaction.estimatePrompt(checked)
+        const checkedEstimate = SessionCompaction.estimatePrompt(checked, yield* imageWindowFor(checked))
         const compacted = yield* compaction.compact({ reason: "auto", context: checked, estimate: checkedEstimate })
         if (compacted.status === "failed") return yield* new StepFailedError({ error: compacted.error })
         if (compacted.status === "completed") {
@@ -357,7 +368,10 @@ const layer = Layer.effect(
             ? yield* prepareContext(sessionID).pipe(Effect.flatMap(context.load))
             : checked
         compactedSinceStep = false
-        const estimate = loaded === checked ? checkedEstimate : SessionCompaction.estimatePrompt(loaded)
+        const estimate =
+          loaded === checked
+            ? checkedEstimate
+            : SessionCompaction.estimatePrompt(loaded, yield* imageWindowFor(loaded))
         yield* compaction.precompute(Effect.succeed(loaded), { estimate })
         const stepLimitReached = loaded.agent.info.steps !== undefined && step >= loaded.agent.info.steps
         const endsTurnTool =

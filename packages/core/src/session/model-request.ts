@@ -42,6 +42,7 @@ import { QuestionTool } from "../tool/plugin/question.js"
 import { Tool } from "../tool.js"
 import { SessionAffinity } from "./affinity.js"
 import { SessionHookMessage } from "./hook-message.js"
+import { SessionImageLimit } from "./image-limit.js"
 import { MediaLimit } from "./media-limit.js"
 import { SessionModelTransport } from "./model-transport.js"
 import { SessionRunnerModel } from "./runner/model.js"
@@ -50,8 +51,6 @@ import { SessionSystemPrompt } from "./system-prompt.js"
 import { type AttachmentPaths, toLLMMessages } from "./runner/to-llm-message.js"
 import type { SessionMessage } from "./message.js"
 
-const IMAGE_BYTES_TRIGGER = 25 * 1024 * 1024 // 25 MiB
-const IMAGE_BYTES_TARGET = 15 * 1024 * 1024 // 15 MiB
 // Audio and video are larger and fewer, so they keep a few of the newest within a budget of their own. Together with the
 // image budget a request stays under Gemini's 100 MB inline limit.
 const AUDIO_VIDEO_TRIGGER = { bytes: 60 * 1024 * 1024, count: 4 }
@@ -373,13 +372,17 @@ export const measureMedia = (messages: LLMRequest["messages"]) => {
 }
 
 /** Keeps the newest media within default and learned budgets, replacing older items with a note to read them again. */
-export const boundMedia = (messages: LLMRequest["messages"], overrides?: MediaLimit.Bounds) => {
+export const boundMedia = (
+  messages: LLMRequest["messages"],
+  overrides?: MediaLimit.Bounds,
+  imageWindow: SessionImageLimit.Window = SessionImageLimit.window(),
+) => {
   const base = bound(
     bound(
       messages,
       (mime) => mediaKind(mime) === "image",
-      { bytes: IMAGE_BYTES_TRIGGER },
-      { bytes: IMAGE_BYTES_TARGET },
+      { bytes: imageWindow.trigger },
+      { bytes: imageWindow.target },
     ),
     (mime) => {
       const kind = mediaKind(mime)
@@ -472,6 +475,7 @@ export const layer = Layer.effect(
     const app = yield* App.Service
     const flags = Option.getOrUndefined(yield* Effect.serviceOption(Flag.Service))
     const mediaLimits = Option.getOrUndefined(yield* Effect.serviceOption(MediaLimit.Service))
+    const imageLimits = Option.getOrUndefined(yield* Effect.serviceOption(SessionImageLimit.Service))
     const prepare = Effect.fn("SessionModelRequest.prepare")(function* <
       S extends SessionRequest & { tools?: Definitions },
     >(kind: SessionRequestKind, input: Input, shape: (draft: SessionRequest, tools: Definitions) => Effect.Effect<S>) {
@@ -530,6 +534,13 @@ export const layer = Layer.effect(
       ) as GenerationOptionsFields
       const native = Object.fromEntries(entries.filter(([k]) => !Object.hasOwn(GenerationOptions.fields, k)))
       const affinity = SessionAffinity.get(session)
+      const mediaOverrides = mediaLimits?.bounds(session.id, model)
+      const configuredImageMiB = imageLimits === undefined ? undefined : yield* imageLimits.setting(model.ref.providerID)
+      const imageWindow = SessionImageLimit.window({
+        configuredMiB: configuredImageMiB,
+        transport: model.transport,
+        learnedTrigger: mediaOverrides?.totalBytes?.trigger,
+      })
       const base = ai.request({
         model: model.model,
         http: {
@@ -561,7 +572,8 @@ export const layer = Layer.effect(
             model.model.provider,
             model.model.api.name,
           ),
-          mediaLimits?.bounds(session.id, model),
+          mediaOverrides,
+          imageWindow,
         ),
         tools: Array.from(hooked, ([name, t]) => ({ ...t, name })),
         toolChoice: input.toolChoice,
@@ -695,5 +707,12 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [PluginHooks.node, SessionModelTransport.node, App.node, Flag.node, MediaLimit.node],
+  deps: [
+    PluginHooks.node,
+    SessionModelTransport.node,
+    App.node,
+    Flag.node,
+    MediaLimit.node,
+    SessionImageLimit.node,
+  ],
 })

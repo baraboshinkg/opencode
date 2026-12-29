@@ -45,6 +45,7 @@ import type { Artifact } from "@opencode/schema/artifact"
 import type { EnvSecret } from "@opencode/schema/env-secret"
 import type { Job } from "@opencode/schema/job"
 import type { Push } from "@opencode/schema/push"
+import type { ImageLimit } from "@opencode/schema/image-limit"
 import type { Reference } from "@opencode/schema/reference"
 import type { Worktree } from "@opencode/schema/worktree"
 import type { Vcs } from "@opencode/schema/vcs"
@@ -58,7 +59,9 @@ export type ServerInfoOutput = {
   readonly hostname?: string | undefined
   readonly urls: ReadonlyArray<string>
   readonly paths: { readonly tmp: string }
-  readonly capabilities?: { readonly persistentPty?: boolean | undefined } | undefined
+  readonly capabilities?:
+    | { readonly persistentPty?: boolean | undefined; readonly imageLimitSetting?: boolean | undefined }
+    | undefined
 }
 export type ServerInfoOperation<E = never> = () => Effect.Effect<ServerInfoOutput, E>
 
@@ -2979,6 +2982,24 @@ export type ExperimentalPushSettingsSetOperation<E = never> = (
   input: ExperimentalPushSettingsSetInput,
 ) => Effect.Effect<ExperimentalPushSettingsSetOutput, E>
 
+export type ExperimentalImageLimitGetOutput = ImageLimit.Snapshot
+export type ExperimentalImageLimitGetOperation<E = never> = () => Effect.Effect<ExperimentalImageLimitGetOutput, E>
+
+export type ExperimentalImageLimitWriteInput = {
+  readonly providerID: ImageLimit.ProviderID
+  readonly limitMiB: ImageLimit.LimitMiB | null
+}
+export type ExperimentalImageLimitWriteOutput = ImageLimit.Snapshot
+export type ExperimentalImageLimitWriteOperation<E = never> = (
+  input: ExperimentalImageLimitWriteInput,
+) => Effect.Effect<ExperimentalImageLimitWriteOutput, E>
+
+export type ExperimentalImageLimitResetInput = { readonly providerID: ImageLimit.ProviderID }
+export type ExperimentalImageLimitResetOutput = ImageLimit.Snapshot
+export type ExperimentalImageLimitResetOperation<E = never> = (
+  input: ExperimentalImageLimitResetInput,
+) => Effect.Effect<ExperimentalImageLimitResetOutput, E>
+
 export type ExperimentalSpaceWriteInput = {
   readonly changes: ReadonlyArray<{ readonly space: string; readonly key: string; readonly value: string | null }>
 }
@@ -3114,6 +3135,11 @@ export interface ExperimentalApi<E = never> {
       readonly remove: ExperimentalPushSessionRemoveOperation<E>
     }
     readonly settings: { readonly set: ExperimentalPushSettingsSetOperation<E> }
+  }
+  readonly imageLimit: {
+    readonly get: ExperimentalImageLimitGetOperation<E>
+    readonly write: ExperimentalImageLimitWriteOperation<E>
+    readonly reset: ExperimentalImageLimitResetOperation<E>
   }
   readonly space: {
     readonly write: ExperimentalSpaceWriteOperation<E>

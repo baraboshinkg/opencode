@@ -2273,6 +2273,33 @@ pub fn experimental_push_settings_set(
     call
 }
 
+/// `GET /api/experimental/image-limit` (`imageLimit.get`)
+pub fn experimental_image_limit_get() -> Call<ExperimentalImageLimitGetOutput> {
+    Call::new("GET", "/api/experimental/image-limit".to_owned(), Reply::Json, 200, &[400, 401])
+}
+
+/// `PUT /api/experimental/image-limit` (`imageLimit.write`)
+pub fn experimental_image_limit_write(
+    input: &ExperimentalImageLimitWriteInput,
+) -> Call<ExperimentalImageLimitWriteOutput> {
+    let mut call = Call::new("PUT", "/api/experimental/image-limit".to_owned(), Reply::Json, 200, &[400, 401, 403]);
+    call.object();
+    call.field("providerID", &input.provider_id);
+    call.field("limitMiB", &input.limit_mi_b);
+    call
+}
+
+/// `POST /api/experimental/image-limit/reset` (`imageLimit.reset`)
+pub fn experimental_image_limit_reset(
+    input: &ExperimentalImageLimitResetInput,
+) -> Call<ExperimentalImageLimitResetOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/image-limit/reset".to_owned(), Reply::Json, 200, &[400, 401, 403]);
+    call.object();
+    call.field("providerID", &input.provider_id);
+    call
+}
+
 /// `POST /api/experimental/space/write` (`space.write`)
 pub fn experimental_space_write(input: &ExperimentalSpaceWriteInput) -> Call<ExperimentalSpaceWriteOutput> {
     let mut call = Call::new("POST", "/api/experimental/space/write".to_owned(), Reply::Json, 200, &[400, 401]);
@@ -3775,6 +3802,20 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             Ok(experimental_push_settings_set(&ExperimentalPushSettingsSetInput {
                 paused: field(input, "paused")?,
                 until: field(input, "until")?,
+            })
+            .cast())
+        })()),
+        "experimental.imageLimit.get" => Some((|| Ok(experimental_image_limit_get().cast()))()),
+        "experimental.imageLimit.write" => Some((|| {
+            Ok(experimental_image_limit_write(&ExperimentalImageLimitWriteInput {
+                provider_id: field(input, "providerID")?,
+                limit_mi_b: field(input, "limitMiB")?,
+            })
+            .cast())
+        })()),
+        "experimental.imageLimit.reset" => Some((|| {
+            Ok(experimental_image_limit_reset(&ExperimentalImageLimitResetInput {
+                provider_id: field(input, "providerID")?,
             })
             .cast())
         })()),
