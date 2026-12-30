@@ -259,12 +259,16 @@ const cached = (cache: WeakMap<object, JsonSchema.JsonSchema>, schema: object, m
   return value
 }
 
-const inputJsonSchema = (schema: Tool.ValueSchema<any>): JsonSchema.JsonSchema => {
+export const inputJsonSchema = (schema: Tool.ValueSchema<any>): JsonSchema.JsonSchema => {
   if (schema === undefined || schema === null) return {}
   if (isStandardSchema(schema)) return cached(inputJsonSchemas, schema, () => standardJsonSchema(schema, "input"))
   if (!Schema.isSchema(schema)) return schema
-  return cached(inputJsonSchemas, schema, () => emptyInputJsonSchema(schema) ?? toJsonSchema(schema))
+  return effectInputJsonSchema(schema)
 }
+
+/** The provider JSON schema for an Effect tool input schema (same normalized conversion as the registry). */
+export const effectInputJsonSchema = (schema: Schema.Top): JsonSchema.JsonSchema =>
+  cached(inputJsonSchemas, schema, () => emptyInputJsonSchema(schema) ?? toJsonSchema(schema))
 
 // Effect emits `{ not: { type: "null" } }` for an empty struct; providers need tool parameters to describe an object.
 const emptyInputJsonSchema = (schema: Schema.Top): JsonSchema.JsonSchema | undefined => {

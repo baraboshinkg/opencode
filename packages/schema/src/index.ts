@@ -52,4 +52,5 @@ export {
   AgentAttachment,
 } from "./prompt.js"
 export { PromptInput } from "./prompt-input.js"
+export { PromptCatalog } from "./prompt-catalog.js"
 export * from "./schema.js"

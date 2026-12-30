@@ -353,6 +353,11 @@ import type {
   ExperimentalImageLimitWriteOutput,
   ExperimentalImageLimitResetInput,
   ExperimentalImageLimitResetOutput,
+  ExperimentalPromptCatalogGetOutput,
+  ExperimentalPromptCatalogSaveInput,
+  ExperimentalPromptCatalogSaveOutput,
+  ExperimentalPromptCatalogResetInput,
+  ExperimentalPromptCatalogResetOutput,
   ExperimentalSpaceWriteInput,
   ExperimentalSpaceWriteOutput,
   ExperimentalSpaceSyncInput,
@@ -2393,6 +2398,43 @@ export function make(options: ClientOptions) {
               body: { providerID: input["providerID"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 403],
+              empty: false,
+            },
+            requestOptions,
+          ),
+      },
+      promptCatalog: {
+        get: (requestOptions?: RequestOptions) =>
+          request<ExperimentalPromptCatalogGetOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/prompt-catalog`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        save: (input: ExperimentalPromptCatalogSaveInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalPromptCatalogSaveOutput>(
+            {
+              method: "PUT",
+              path: `/api/experimental/prompt-catalog`,
+              body: { id: input["id"], text: input["text"], expected: input["expected"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403, 409],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        reset: (input: ExperimentalPromptCatalogResetInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalPromptCatalogResetOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/prompt-catalog/reset`,
+              body: { id: input["id"], expected: input["expected"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403, 409],
               empty: false,
             },
             requestOptions,

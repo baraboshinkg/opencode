@@ -16,6 +16,8 @@ pub struct ServerInfoCapabilities {
     pub persistent_pty: Option<bool>,
     #[serde(rename = "imageLimitSetting", default, skip_serializing_if = "Option::is_none")]
     pub image_limit_setting: Option<bool>,
+    #[serde(rename = "promptCatalogSetting", default, skip_serializing_if = "Option::is_none")]
+    pub prompt_catalog_setting: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -13239,6 +13241,71 @@ pub struct ExperimentalImageLimitResetInput {
 
 /// Output of `Client::experimental_image_limit_reset`.
 pub type ExperimentalImageLimitResetOutput = ImageLimitSnapshot;
+
+string_type!(PromptCatalogID, "`PromptCatalog.ID`");
+
+string_type!(PromptCatalogText, "`PromptCatalog.Text`");
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PromptCatalogEntry {
+    pub id: PromptCatalogID,
+    pub group: String,
+    pub owner: String,
+    pub substitution: String,
+    #[serde(rename = "requestKinds")]
+    pub request_kinds: Vec<String>,
+    #[serde(rename = "defaultText")]
+    pub default_text: PromptCatalogText,
+    #[serde(default)]
+    pub r#override: Option<PromptCatalogText>,
+    #[serde(rename = "effectiveText")]
+    pub effective_text: PromptCatalogText,
+    #[serde(rename = "overrideSupported")]
+    pub override_supported: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incompatibility: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PromptCatalogIncompatible {
+    pub id: String,
+    #[serde(rename = "requestKinds")]
+    pub request_kinds: Vec<String>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PromptCatalogSnapshot {
+    pub available: bool,
+    pub entries: Vec<PromptCatalogEntry>,
+    pub incompatible: Vec<PromptCatalogIncompatible>,
+    #[serde(rename = "maxTextLength")]
+    pub max_text_length: i64,
+}
+
+/// Output of `Client::experimental_prompt_catalog_get`.
+pub type ExperimentalPromptCatalogGetOutput = PromptCatalogSnapshot;
+
+/// Input of `Client::experimental_prompt_catalog_save`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalPromptCatalogSaveInput {
+    pub id: PromptCatalogID,
+    pub text: Option<PromptCatalogText>,
+    pub expected: Option<String>,
+}
+
+/// Output of `Client::experimental_prompt_catalog_save`.
+pub type ExperimentalPromptCatalogSaveOutput = PromptCatalogSnapshot;
+
+/// Input of `Client::experimental_prompt_catalog_reset`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalPromptCatalogResetInput {
+    pub id: PromptCatalogID,
+    pub expected: Option<String>,
+}
+
+/// Output of `Client::experimental_prompt_catalog_reset`.
+pub type ExperimentalPromptCatalogResetOutput = PromptCatalogSnapshot;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SpaceChange {

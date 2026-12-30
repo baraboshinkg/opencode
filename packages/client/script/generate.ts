@@ -25,6 +25,7 @@ import { Generate } from "@opencode/schema/generate"
 import { Instruction } from "@opencode/schema/instruction"
 import { InstructionEntry } from "@opencode/schema/instruction-entry"
 import { ImageLimit } from "@opencode/schema/image-limit"
+import { PromptCatalog } from "@opencode/schema/prompt-catalog"
 import { Integration } from "@opencode/schema/integration"
 import { Job } from "@opencode/schema/job"
 import { Location } from "@opencode/schema/location"
@@ -90,6 +91,7 @@ const effectTypeReferences = [
   ...namespaceTypes("Instruction", "@opencode/schema/instruction", Instruction),
   ...namespaceTypes("InstructionEntry", "@opencode/schema/instruction-entry", InstructionEntry),
   ...namespaceTypes("ImageLimit", "@opencode/schema/image-limit", ImageLimit),
+  ...namespaceTypes("PromptCatalog", "@opencode/schema/prompt-catalog", PromptCatalog),
   ...namespaceTypes("Integration", "@opencode/schema/integration", Integration),
   ...namespaceTypes("Job", "@opencode/schema/job", Job),
   typeReference("Location.PublicRef", "@opencode/schema/location", Location.PublicRef),

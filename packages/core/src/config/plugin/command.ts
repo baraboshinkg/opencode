@@ -15,6 +15,8 @@ import { Config } from "../../config.js"
 import { Job } from "../../job.js"
 import { Location } from "../../location.js"
 import { Session } from "../../session.js"
+import { PromptDefaults } from "../../session/prompt-defaults.js"
+import { PromptOverrides } from "../../session/prompt-overrides.js"
 import { SessionSchema } from "../../session/schema.js"
 import { SubagentJob } from "../../session/subagent-job.js"
 import { SubagentAdmission } from "../../subagent-admission.js"
@@ -121,7 +123,13 @@ export const Plugin = define({
                         yield* sessions.prompt({
                           ...input.prompt,
                           sessionID: child.id,
-                          text: ["Вы — субагент, запущенный другой сессией.", text].join("\n"),
+                          text: [
+                            PromptOverrides.effectiveText(
+                              "subagent.child.framing",
+                              PromptDefaults.SUBAGENT_CHILD_FRAMING,
+                            ),
+                            text,
+                          ].join("\n"),
                           resume: false,
                         })
                         const recovery = {

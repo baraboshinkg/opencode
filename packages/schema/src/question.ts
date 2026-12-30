@@ -12,7 +12,7 @@ const base = {
   question: Schema.String.annotate({ description: "Полный вопрос" }),
   header: Schema.String.annotate({ description: "Очень короткая метка (не более 30 символов)" }),
   options: Schema.Array(Option).annotate({ description: "Доступные варианты" }),
-  multiple: Schema.Boolean.pipe(optional).annotate({ description: "Разрешить выбор нескольких вариантов" }),
+  multiple: Schema.Boolean.annotate({ description: "Разрешить выбор нескольких вариантов" }).pipe(optional),
 }
 
 export const Prompt = Schema.Struct(base).annotate({ identifier: "Question.Prompt" })

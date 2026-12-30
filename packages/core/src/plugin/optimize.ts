@@ -4,40 +4,37 @@ import { define, type Context } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Model } from "@opencode/schema/model"
 import { Effect } from "effect"
+import { PromptDefaults } from "../session/prompt-defaults.js"
+import { PromptOverrides } from "../session/prompt-overrides.js"
 import { SessionSystemPrompt } from "../session/system-prompt.js"
-
-import PROMPT_GPT from "./system-prompt/gpt.txt"
-import PROMPT_GPT_6_2 from "./system-prompt/gpt-6.2.txt"
-import PROMPT_ASTRA from "./system-prompt/gpt-astra.txt"
-import PROMPT_ASTRA_6_3 from "./system-prompt/gpt-astra-6.3.txt"
-import PROMPT_META from "./system-prompt/meta.txt"
-import PROMPT_META_EMBER from "./system-prompt/meta-ember.txt"
-import PROMPT_KIMI from "./system-prompt/kimi.txt"
-import PROMPT_TRINITY from "./system-prompt/trinity.txt"
-import PROMPT_ANTHROPIC from "./system-prompt/anthropic.txt"
 
 const GPT_6_2 = ["gpt-6.2", "gpt-6-2", "gpt-62", "gpt-latest", "gpt-sol-latest", "gpt-terra-latest"]
 
 type ModelMatch = { readonly id: string; readonly name?: string; readonly family?: string }
 type Mode = "override" | "append" | "after-first-line"
+type Selected = { readonly id: string; readonly text: string }
 type Rule = {
-  readonly optimize: (model: ModelMatch) => string | undefined
+  readonly optimize: (model: ModelMatch) => Selected | undefined
   readonly mode: Mode
 }
 
 const rules: Array<Rule> = []
 export const OpenAIPlugin = make("opencode.prompt.openai", (model) => {
   const id = model.id.toLowerCase()
-  if (id.includes("gpt-astra-latest")) return PROMPT_ASTRA_6_3
+  if (id.includes("gpt-astra-latest"))
+    return { id: "session.system.model.gpt_astra_6_3", text: PromptDefaults.MODEL_PROMPT_GPT_ASTRA_6_3 }
   // Derived from Codex's prompts, where GPT-6.2 Sol and Astra share the same core instructions.
-  if (GPT_6_2.some((prefix) => id.includes(prefix))) return PROMPT_GPT_6_2
+  if (GPT_6_2.some((prefix) => id.includes(prefix)))
+    return { id: "session.system.model.gpt_6_2", text: PromptDefaults.MODEL_PROMPT_GPT_6_2 }
   if (!id.includes("gpt")) return undefined
-  if (!id.includes("astra")) return PROMPT_GPT
+  if (!id.includes("astra")) return { id: "session.system.model.gpt", text: PromptDefaults.MODEL_PROMPT_GPT }
   const match = id.match(/gpt-(\d)(?:[.-]?(\d+))?-astra\b/)
-  if (!match) return PROMPT_ASTRA
+  if (!match) return { id: "session.system.model.gpt_astra", text: PromptDefaults.MODEL_PROMPT_GPT_ASTRA }
   const major = Number(match[1])
   const minor = Number(match[2] ?? 0)
-  return major > 6 || (major === 6 && minor >= 3) ? PROMPT_ASTRA_6_3 : PROMPT_ASTRA
+  return major > 6 || (major === 6 && minor >= 3)
+    ? { id: "session.system.model.gpt_astra_6_3", text: PromptDefaults.MODEL_PROMPT_GPT_ASTRA_6_3 }
+    : { id: "session.system.model.gpt_astra", text: PromptDefaults.MODEL_PROMPT_GPT_ASTRA }
 })
 
 export const AnthropicPlugin = make(
@@ -45,21 +42,27 @@ export const AnthropicPlugin = make(
   (model) => {
     const id = model.id.toLowerCase()
     if (!id.includes("claude")) return undefined
-    return PROMPT_ANTHROPIC
+    return { id: "session.system.model.anthropic", text: PromptDefaults.MODEL_PROMPT_ANTHROPIC }
   },
   "append",
 )
 
 export const ArceePlugin = make("opencode.prompt.arcee", (model) =>
-  model.id.toLowerCase().includes("trinity") ? PROMPT_TRINITY : undefined,
+  model.id.toLowerCase().includes("trinity")
+    ? { id: "session.system.model.trinity", text: PromptDefaults.MODEL_PROMPT_TRINITY }
+    : undefined,
 )
 export const MetaPlugin = make("opencode.prompt.meta", [
   {
-    optimize: (model) => (model.id.toLowerCase().includes("muse-ember") ? PROMPT_META_EMBER : undefined),
+    optimize: (model) =>
+      model.id.toLowerCase().includes("muse-ember")
+        ? { id: "session.system.model.meta_ember", text: PromptDefaults.MODEL_PROMPT_META_EMBER }
+        : undefined,
     mode: "after-first-line",
   },
   {
-    optimize: (model) => (model.id.toLowerCase().includes("muse") ? PROMPT_META : undefined),
+    optimize: (model) =>
+      model.id.toLowerCase().includes("muse") ? { id: "session.system.model.meta", text: PromptDefaults.MODEL_PROMPT_META } : undefined,
     mode: "append",
   },
 ])
@@ -70,8 +73,11 @@ export const KimiPlugin = make(
     // no "kimi", while a model outside the family can (kimiko). A catalogued model is decided by its family alone;
     // the id or name only covers models without one, such as custom providers.
     const family = model.family?.toLowerCase()
-    if (family) return family.startsWith("kimi") ? PROMPT_KIMI : undefined
-    return `${model.id} ${model.name ?? ""}`.toLowerCase().includes("kimi") ? PROMPT_KIMI : undefined
+    if (family)
+      return family.startsWith("kimi") ? { id: "session.system.model.kimi", text: PromptDefaults.MODEL_PROMPT_KIMI } : undefined
+    return `${model.id} ${model.name ?? ""}`.toLowerCase().includes("kimi")
+      ? { id: "session.system.model.kimi", text: PromptDefaults.MODEL_PROMPT_KIMI }
+      : undefined
   },
   "append",
 )
@@ -91,8 +97,9 @@ function combine(text: string, rendered: string, mode: Mode) {
 
 function applyRules(base: string, model: ModelMatch, toolNames: readonly string[], list: readonly Rule[]) {
   return list.reduce((text, rule) => {
-    const template = rule.optimize(model)
-    if (!template) return text
+    const selected = rule.optimize(model)
+    if (!selected) return text
+    const template = PromptOverrides.effectiveText(selected.id, selected.text)
     return combine(text, SessionSystemPrompt.render(template, [...toolNames]), rule.mode)
   }, base)
 }
@@ -129,6 +136,8 @@ function make(id: string, input: readonly Rule[] | Rule["optimize"], mode: Mode 
           if ((yield* ctx.agent.get({ agentID: event.agent })).data.system) return
           const system = event.system[0]
           if (!system) return
+          // Explicit caller-supplied generate system keeps priority over model-family prompt rules.
+          if (system.metadata?.source === SessionSystemPrompt.EXPLICIT_SYSTEM_SOURCE) return
           const text = applyRules(system.text, model, Object.keys(event.tools), pluginRules)
           event.system[0] = { ...system, text }
         }).pipe(Effect.catch(() => Effect.void))

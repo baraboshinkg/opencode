@@ -2,6 +2,7 @@ export * as CodeModeCatalog from "./catalog.js"
 
 import { searchSignature, toolExpression } from "@opencode/codemode"
 import { Token } from "../util/token.js"
+import { PromptOverrides } from "../session/prompt-overrides.js"
 import { Schema, SchemaGetter } from "effect"
 
 export type Tool = {
@@ -72,8 +73,27 @@ export function build(inventory: Inventory): Catalog {
   return Rendered.make({
     header,
     blocks: [
-      ...tools.flatMap((tool) => (tool.pinned ? [listing("tool", [tool.name], tool.signature, tool.description)] : [])),
-      ...other(tools.filter((tool) => !tool.pinned).toSorted((left, right) => (left.order ?? 0) - (right.order ?? 0))),
+      ...tools.flatMap((tool) =>
+        tool.pinned
+          ? [
+              listing(
+                "tool",
+                [tool.name],
+                tool.signature,
+                PromptOverrides.effectiveText(`tool.${tool.name}.description`, tool.description),
+              ),
+            ]
+          : [],
+      ),
+      ...other(
+        tools
+          .filter((tool) => !tool.pinned)
+          .toSorted((left, right) => (left.order ?? 0) - (right.order ?? 0))
+          .map((tool) => ({
+            ...tool,
+            description: PromptOverrides.effectiveText(`tool.${tool.name}.description`, tool.description),
+          })),
+      ),
       ...entries.flatMap((entry) => (entry.type === "namespace" ? namespaceBlocks(entry, []) : [])),
     ],
   })
@@ -82,10 +102,14 @@ export function build(inventory: Inventory): Catalog {
 function namespaceBlocks(namespace: Namespace, parent: ReadonlyArray<string>): ReadonlyArray<Block> {
   if (!hasTools(namespace)) return []
   const path = [...parent, namespace.name]
+  const description = PromptOverrides.effectiveText(
+    `tool.namespace.${path.join(".")}.description`,
+    namespace.description ?? "",
+  )
   // Nested namespaces fold into their top-level one unless they describe themselves.
   const own =
-    parent.length === 0 || described(namespace)
-      ? [listing("namespace", path, path.join("."), namespace.description, more(folded(namespace)))]
+    parent.length === 0 || described(description)
+      ? [listing("namespace", path, path.join("."), description, more(folded(namespace)))]
       : []
   return [
     ...own,
@@ -95,13 +119,23 @@ function namespaceBlocks(namespace: Namespace, parent: ReadonlyArray<string>): R
         entry.type === "namespace"
           ? namespaceBlocks(entry, path)
           : entry.pinned
-            ? [listing("tool", [...path, entry.name], entry.signature, entry.description)]
+            ? [
+                listing(
+                  "tool",
+                  [...path, entry.name],
+                  entry.signature,
+                  PromptOverrides.effectiveText(
+                    `tool.${[...path, entry.name].join("_")}.description`,
+                    entry.description,
+                  ),
+                ),
+              ]
             : [],
       ),
   ]
 }
 
-const described = (namespace: Namespace) => (namespace.description?.trim() ?? "") !== ""
+const described = (description: string | undefined) => (description?.trim() ?? "") !== ""
 
 function hasTools(namespace: Namespace): boolean {
   return namespace.tools.some((entry) => entry.type === "tool" || hasTools(entry))
@@ -109,7 +143,13 @@ function hasTools(namespace: Namespace): boolean {
 
 // A namespace's own tools, with those of the nested namespaces that fold into it.
 function folded(namespace: Namespace): ReadonlyArray<Tool> {
-  return namespace.tools.flatMap((entry) => (entry.type === "tool" ? [entry] : described(entry) ? [] : folded(entry)))
+  return namespace.tools.flatMap((entry) =>
+    entry.type === "tool"
+      ? [entry]
+      : PromptOverrides.effectiveText(`tool.namespace.${entry.name}.description`, entry.description ?? "") !== ""
+        ? []
+        : folded(entry),
+  )
 }
 
 // Marks a namespace that shows some of its tools but not all, without counting them, so it changes only when that flips.

@@ -6,7 +6,13 @@ export type ServerInfo = {
   hostname?: string | undefined
   urls: Array<string>
   paths: { tmp: string }
-  capabilities?: { persistentPty?: boolean | undefined; imageLimitSetting?: boolean | undefined } | undefined
+  capabilities?:
+    | {
+        persistentPty?: boolean | undefined
+        imageLimitSetting?: boolean | undefined
+        promptCatalogSetting?: boolean | undefined
+      }
+    | undefined
 }
 
 export type PairingCode = { code: string; expires_in: number }
@@ -508,6 +514,12 @@ export type PushLevel = "all" | "attention" | "none"
 export type PushRegistered = { publicKey: string }
 
 export type ImageLimitLimitMiB = number
+
+export type PromptCatalogID = string
+
+export type PromptCatalogText = string
+
+export type PromptCatalogIncompatible = { id: string; requestKinds: Array<string>; reason: string }
 
 export type SpaceCursor = string
 
@@ -1370,6 +1382,19 @@ export type ImageLimitSnapshot = {
   defaultMiB: ImageLimitLimitMiB
   minimumMiB: ImageLimitLimitMiB
   maximumMiB: ImageLimitLimitMiB
+}
+
+export type PromptCatalogEntry = {
+  id: PromptCatalogID
+  group: string
+  owner: string
+  substitution: string
+  requestKinds: Array<string>
+  defaultText: PromptCatalogText
+  override: PromptCatalogText | null
+  effectiveText: PromptCatalogText
+  overrideSupported: boolean
+  incompatibility?: string
 }
 
 export type VcsInfo = { provider?: string; branch: VcsBranch }
@@ -2838,6 +2863,13 @@ export type PushDevice = {
   paused: boolean
   sessions: { [x: string]: PushBell }
   time: { created: number; updated: number }
+}
+
+export type PromptCatalogSnapshot = {
+  available: boolean
+  entries: Array<PromptCatalogEntry>
+  incompatible: Array<PromptCatalogIncompatible>
+  maxTextLength: number
 }
 
 export type SessionInboxMove = {
@@ -5797,6 +5829,20 @@ export type ExperimentalImageLimitWriteOutput = ImageLimitSnapshot
 export type ExperimentalImageLimitResetInput = { readonly providerID: string }
 
 export type ExperimentalImageLimitResetOutput = ImageLimitSnapshot
+
+export type ExperimentalPromptCatalogGetOutput = PromptCatalogSnapshot
+
+export type ExperimentalPromptCatalogSaveInput = {
+  readonly id: string
+  readonly text: string | null
+  readonly expected: string | null
+}
+
+export type ExperimentalPromptCatalogSaveOutput = PromptCatalogSnapshot
+
+export type ExperimentalPromptCatalogResetInput = { readonly id: string; readonly expected: string | null }
+
+export type ExperimentalPromptCatalogResetOutput = PromptCatalogSnapshot
 
 export type ExperimentalSpaceWriteInput = {
   readonly changes: ReadonlyArray<{ readonly space: string; readonly key: string; readonly value: string | null }>

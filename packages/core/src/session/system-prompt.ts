@@ -1,43 +1,32 @@
 export * as SessionSystemPrompt from "./system-prompt.js"
 
-import PROMPT from "./runner/prompt/system.txt"
+import { PromptDefaults } from "./prompt-defaults.js"
+import { PromptOverrides } from "./prompt-overrides.js"
 
-export const PARALLEL_TOOLS_LINE =
-  "- Независимые вызовы инструментов запускайте параллельно. Они выполняются одновременно, поэтому не должны зависеть друг от друга."
+export const PARALLEL_TOOLS_LINE = PromptDefaults.SYSTEM_PARALLEL_TOOLS_LINE
 
-export const CODEMODE_PARALLEL_LINE = [
-  "- В Code Mode каждый вызов — это полный ход модели, поэтому не тратьте его на одно чтение, поиск или команду оболочки. Соберите всё нужное для решения в один скрипт: запускайте независимые вызовы параллельно через `Promise.allSettled` (один сбой не отменит остальные), а зависимые шаги выполняйте последовательно в том же скрипте. Новый вызов начинайте только тогда, когда следующий шаг зависит от проверки результата:",
-  "  ```js",
-  "  const [first, second] = await Promise.allSettled([readOneThing(), searchAnother()])",
-  "  ```",
-].join("\n")
+export const CODEMODE_PARALLEL_LINE = PromptDefaults.SYSTEM_CODEMODE_PARALLEL_LINE
+
+/** Marks a caller-supplied generate system part so model prompt policies leave it untouched. */
+export const EXPLICIT_SYSTEM_SOURCE = "explicit-user-system" as const
 
 export function make(tools: string[]) {
-  return render(PROMPT, tools)
+  return render(PromptOverrides.effectiveText("session.system.base", PromptDefaults.SYSTEM_BASE_PROMPT), tools)
 }
 
 export function render(prompt: string, tools: string[]) {
   const instructions: string[] = []
-  if (tools.includes("shell")) {
-    instructions.push(
-      "- Предпочитайте специальные инструменты командам оболочки; обращайтесь к оболочке, когда инструмент не может выполнить нужное.",
-      "- Не соединяйте команды оболочки разделителями вроде `echo \"====\";` или `printf '---'`; вывод становится шумным, что ухудшает сторону пользователя в разговоре.",
-    )
+  const guidance = PromptOverrides.overrideText("session.system.tool-guidance")
+  if (guidance !== undefined) {
+    instructions.push(guidance)
+  } else {
+    if (tools.includes("shell")) instructions.push(...PromptDefaults.SYSTEM_TOOL_GUIDANCE_SHELL)
+    if (tools.includes("write")) instructions.push(PromptDefaults.SYSTEM_TOOL_GUIDANCE_WRITE)
+    if (tools.includes("edit")) instructions.push(PromptDefaults.SYSTEM_TOOL_GUIDANCE_EDIT)
+    if (tools.includes("question")) instructions.push(PromptDefaults.SYSTEM_TOOL_GUIDANCE_QUESTION)
   }
-  if (tools.includes("write")) {
-    instructions.push(
-      "- Используйте инструмент write для создания файлов или полной замены их содержимого. Для точечных изменений предпочитайте инструмент edit.",
-    )
-  }
-  if (tools.includes("edit")) {
-    instructions.push(
-      "- Используйте инструмент edit для точечных изменений существующих текстовых файлов. Он заменяет точный текст в `oldString` на `newString`, и значения должны отличаться. По умолчанию `oldString` должен встречаться ровно один раз. Если он встречается несколько раз, добавьте больше окружающего контекста для уникальности или установите `replaceAll` в true, чтобы заменить каждое вхождение.",
-    )
-  }
-  if (tools.includes("question")) {
-    instructions.push(
-      "- Когда для решения или уточнения действительно нужен ввод пользователя, включая конец хода (например, выбор направления, вариантов плана или подтверждение действия, требующего одобрения), используйте инструмент `question` вместо вопроса обычным текстом. Не задавайте лишних вопросов, которые можно решить по кодовой базе или контексту.",
-    )
-  }
-  return prompt.replace("${OPENCODE_TOOL_GUIDANCE}", instructions.join("\n"))
+  let text = prompt.replace("${OPENCODE_TOOL_GUIDANCE}", () => instructions.join("\n"))
+  const parallel = PromptOverrides.effectiveText("session.system.parallel-tools", PARALLEL_TOOLS_LINE)
+  if (parallel !== PARALLEL_TOOLS_LINE) text = text.replaceAll(PARALLEL_TOOLS_LINE, () => parallel)
+  return text
 }

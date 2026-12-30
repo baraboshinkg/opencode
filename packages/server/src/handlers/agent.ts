@@ -1,13 +1,20 @@
 import { Agent } from "@opencode/core/agent"
+import { PromptOverrides } from "@opencode/core/session/prompt-overrides"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { Api } from "../api"
 import { response } from "../location"
 import { AgentNotFoundError } from "@opencode/protocol/errors"
 
+const withDescription = <T extends Agent.Info>(agent: T): T => {
+  const description = PromptOverrides.agentDescription(String(agent.id), agent.description)
+  if (description === agent.description) return agent
+  return { ...agent, description }
+}
+
 export const AgentHandler = HttpApiBuilder.group(Api, "server.agent", (handlers) =>
   handlers
-    .handle("agent.list", () => response(Agent.Service.use((agent) => agent.list())))
+    .handle("agent.list", () => response(Agent.Service.use((agent) => agent.list().pipe(Effect.map((list) => list.map(withDescription))))))
     .handle(
       "agent.get",
       Effect.fnUntraced(function* (ctx) {
@@ -17,7 +24,7 @@ export const AgentHandler = HttpApiBuilder.group(Api, "server.agent", (handlers)
             agentID: ctx.params.agentID,
             message: `Agent not found: ${ctx.params.agentID}`,
           })
-        return yield* response(Effect.succeed(agent))
+        return yield* response(Effect.succeed(withDescription(agent)))
       }),
     ),
 )

@@ -2300,6 +2300,36 @@ pub fn experimental_image_limit_reset(
     call
 }
 
+/// `GET /api/experimental/prompt-catalog` (`promptCatalog.get`)
+pub fn experimental_prompt_catalog_get() -> Call<ExperimentalPromptCatalogGetOutput> {
+    Call::new("GET", "/api/experimental/prompt-catalog".to_owned(), Reply::Json, 200, &[400, 401])
+}
+
+/// `PUT /api/experimental/prompt-catalog` (`promptCatalog.save`)
+pub fn experimental_prompt_catalog_save(
+    input: &ExperimentalPromptCatalogSaveInput,
+) -> Call<ExperimentalPromptCatalogSaveOutput> {
+    let mut call =
+        Call::new("PUT", "/api/experimental/prompt-catalog".to_owned(), Reply::Json, 200, &[400, 401, 403, 409]);
+    call.object();
+    call.field("id", &input.id);
+    call.field("text", &input.text);
+    call.field("expected", &input.expected);
+    call
+}
+
+/// `POST /api/experimental/prompt-catalog/reset` (`promptCatalog.reset`)
+pub fn experimental_prompt_catalog_reset(
+    input: &ExperimentalPromptCatalogResetInput,
+) -> Call<ExperimentalPromptCatalogResetOutput> {
+    let mut call =
+        Call::new("POST", "/api/experimental/prompt-catalog/reset".to_owned(), Reply::Json, 200, &[400, 401, 403, 409]);
+    call.object();
+    call.field("id", &input.id);
+    call.field("expected", &input.expected);
+    call
+}
+
 /// `POST /api/experimental/space/write` (`space.write`)
 pub fn experimental_space_write(input: &ExperimentalSpaceWriteInput) -> Call<ExperimentalSpaceWriteOutput> {
     let mut call = Call::new("POST", "/api/experimental/space/write".to_owned(), Reply::Json, 200, &[400, 401]);
@@ -3816,6 +3846,22 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
         "experimental.imageLimit.reset" => Some((|| {
             Ok(experimental_image_limit_reset(&ExperimentalImageLimitResetInput {
                 provider_id: field(input, "providerID")?,
+            })
+            .cast())
+        })()),
+        "experimental.promptCatalog.get" => Some((|| Ok(experimental_prompt_catalog_get().cast()))()),
+        "experimental.promptCatalog.save" => Some((|| {
+            Ok(experimental_prompt_catalog_save(&ExperimentalPromptCatalogSaveInput {
+                id: field(input, "id")?,
+                text: field(input, "text")?,
+                expected: field(input, "expected")?,
+            })
+            .cast())
+        })()),
+        "experimental.promptCatalog.reset" => Some((|| {
+            Ok(experimental_prompt_catalog_reset(&ExperimentalPromptCatalogResetInput {
+                id: field(input, "id")?,
+                expected: field(input, "expected")?,
             })
             .cast())
         })()),

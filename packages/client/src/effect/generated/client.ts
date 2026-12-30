@@ -349,6 +349,11 @@ import type {
   ExperimentalImageLimitWriteOutput,
   ExperimentalImageLimitResetInput,
   ExperimentalImageLimitResetOutput,
+  ExperimentalPromptCatalogGetOutput,
+  ExperimentalPromptCatalogSaveInput,
+  ExperimentalPromptCatalogSaveOutput,
+  ExperimentalPromptCatalogResetInput,
+  ExperimentalPromptCatalogResetOutput,
   ExperimentalSpaceWriteInput,
   ExperimentalSpaceWriteOutput,
   ExperimentalSpaceSyncInput,
@@ -2247,6 +2252,27 @@ const EndpointExperimentalImageLimitReset =
       raw["imageLimit.reset"]({ payload: { providerID: input["providerID"] } }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalPromptCatalogGet = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalPromptCatalogGetOutput>()(
+    raw["promptCatalog.get"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalPromptCatalogSave =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalPromptCatalogSaveInput) =>
+    preserveEffect<ExperimentalPromptCatalogSaveOutput>()(
+      raw["promptCatalog.save"]({
+        payload: { id: input["id"], text: input["text"], expected: input["expected"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalPromptCatalogReset =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalPromptCatalogResetInput) =>
+    preserveEffect<ExperimentalPromptCatalogResetOutput>()(
+      raw["promptCatalog.reset"]({ payload: { id: input["id"], expected: input["expected"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
 const EndpointExperimentalSpaceWrite =
   (raw: RawClient["server.experimental"]) => (input: ExperimentalSpaceWriteInput) =>
     preserveEffect<ExperimentalSpaceWriteOutput>()(
@@ -2356,6 +2382,11 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     get: EndpointExperimentalImageLimitGet(raw),
     write: EndpointExperimentalImageLimitWrite(raw),
     reset: EndpointExperimentalImageLimitReset(raw),
+  },
+  promptCatalog: {
+    get: EndpointExperimentalPromptCatalogGet(raw),
+    save: EndpointExperimentalPromptCatalogSave(raw),
+    reset: EndpointExperimentalPromptCatalogReset(raw),
   },
   space: {
     write: EndpointExperimentalSpaceWrite(raw),

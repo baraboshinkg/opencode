@@ -9,7 +9,8 @@ import { Config } from "../../config.js"
 import { ConfigEntryObserver } from "../../config/plugin/entry-observer.js"
 import { Environment } from "../../environment/index.js"
 import { Permission } from "../../permission.js"
-import PROMPT_AUTOMATION from "../../plugin/command/automation.txt"
+import { PromptDefaults } from "../../session/prompt-defaults.js"
+import { PromptOverrides } from "../../session/prompt-overrides.js"
 import { Session } from "../../session.js"
 import type { SessionSchema } from "../../session/schema.js"
 
@@ -42,7 +43,7 @@ export const IDInput = Schema.Struct({
   id: Automation.ID.annotate({ description: "ID автоматизации из automation.list." }),
 })
 
-const UpdateInput = Schema.Struct({ ...IDInput.fields, ...Automation.Update.fields })
+export const UpdateInput = Schema.Struct({ ...IDInput.fields, ...Automation.Update.fields })
 
 const RemoveOutput = Schema.Struct({ id: Automation.ID, removed: Schema.Boolean })
 
@@ -182,13 +183,16 @@ export const Plugin = {
       if (!enabled()) return
       editor.add({
         name: "automation",
-        description: "создать автоматизацию или перечислить, обновить, приостановить, возобновить и удалить автоматизации этого проекта",
+        description: PromptDefaults.COMMAND_AUTOMATION_DESCRIPTION,
         execute: (input) =>
           ctx.session
             .prompt({
               ...input.prompt,
               sessionID: input.sessionID,
-              text: PROMPT_AUTOMATION.replaceAll("$ARGUMENTS", () => input.prompt.text.trim()),
+              text: PromptOverrides.effectiveText(
+                "command.automation",
+                PromptDefaults.COMMAND_AUTOMATION_TEMPLATE,
+              ).replaceAll("$ARGUMENTS", () => input.prompt.text.trim()),
               delivery: input.delivery,
             })
             .pipe(Effect.asVoid),

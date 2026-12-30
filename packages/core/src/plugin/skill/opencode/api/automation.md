@@ -42,7 +42,7 @@ Body:
 - `action?: Automation.ActionInput`
 - `expires?: string | false` Когда окончательно останавливается: момент, настенное время в tz, "in 8 hours" или false, чтобы убрать.
 - `timeout?: string | false` Максимальная длительность запуска только для code и shell, например "10 minutes", или false, чтобы убрать.
-- `state?: unknown`
+- `state?: unknown` Заменить сохранённое состояние JSON (`input.state` для code-действий). Передайте `null`, чтобы сбросить.
 
 Returns: `{ data: Automation.Info }`
 

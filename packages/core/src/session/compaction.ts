@@ -49,6 +49,8 @@ import { MediaLimit } from "./media-limit.js"
 import { SessionCompactionMaterials } from "./compaction-materials.js"
 import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
+import { PromptDefaults } from "./prompt-defaults.js"
+import { PromptOverrides } from "./prompt-overrides.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionRunnerRetry } from "./runner/retry.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
@@ -208,55 +210,23 @@ const PRECOMPUTED_TAIL_SHARE = 0.4
 /** Failed background summaries after which no new one starts until the next compaction. */
 const PRECOMPUTE_MAX_FAILURES = 2
 
-const SUMMARY_TEMPLATE = `Вы ДОЛЖНЫ использовать этот формат ответа (разделы, которые неприменимы, можно опустить). Не включайте теги <template> в свой ответ.
-<template>
-## Objective
-- [одно или два кратких предложения о том, чего пытается достичь пользователь]
+const SUMMARY_TEMPLATE = PromptDefaults.COMPACTION_TEMPLATE
 
-## Requirements
-- [ограничения, предпочтения, требования и границы объёма, указанные пользователем, или "(none)"]
+const SUMMARY_RULES = PromptDefaults.COMPACTION_RULES
 
-## Decisions
-- [уже принятые решения и причины, или "(none)"]
+const NUDGE_DEFAULT = PromptDefaults.COMPACTION_NUDGE
 
-## Work State
-Разбейте цель на меньшие шаги и укажите, какие выполнены, какие выполняются и какие заблокированы.
-### Completed
-- [выполненные шаги; иначе "(none)"]
-
-### Active
-- [шаги, над которыми идёт работа; иначе "(none)"]
-
-### Blocked
-- [что мешает продвижению и почему; иначе "(none)"]
-
-## Next Move
-1. [упорядоченный список следующих действий, или "(none)"]
-
-## Relevant Files
-Перечислите файлы и каталоги, кроме текущего рабочего каталога, которые потребуются другому агенту для продолжения работы. Укажите не более 15, самые важные первыми. Не перечисляйте каждый прочитанный или изменённый файл. При необходимости указывайте пути вне текущего рабочего каталога. Если таких нет, напишите "(none)".
-- \`[путь к файлу или каталогу]\`: [краткая причина, почему он важен]
-
-## Important Context
-- [факты, без которых следующий агент не сможет продолжить и не сможет легко найти их сам; или "(none)"]
-</template>`
-
-const SUMMARY_RULES = `Правила:
-- Держите каждый раздел кратким. Используйте лаконичные однострочные пункты, а не абзацы прозы или вложенные списки.
-- Предпочитайте короткие ссылки подробному пересказу. Можно опускать информацию, которую следующий агент восстановит из кода или перечисленных выше файлов.
-- Дословно сохраняйте пользовательские сообщения и URL: не перефразируйте, не сокращайте, не нормализуйте и не переписывайте их. Также сохраняйте точные пути к файлам, символы, команды, строки ошибок и идентификаторы.
-- Исходные изображения и вложения сохраняйте в исходном виде. Не дублируйте их в тексте резюме и не копируйте их повторно: для доступа к оригиналам используйте существующий блок <compaction-materials> и штатные history/blob/read этой сессии.
-- Резюме не изменяет оригиналы пользовательских сообщений, URL и изображений. Если оригинал не помещается в резюме, сохраните его ссылку из <compaction-materials> (messageID/ref) и укажите, что оригинал читается через opencode.session.read в этой же сессии.
-- Переносите только вопросы или просьбы пользователя, которые остаются без ответа или требуют дальнейшего действия. Не повторяйте те, на которые новый контекст уже ответил или которые уже решены. При переносе сохраняйте точную формулировку.
-- Сохраняйте существенное состояние рабочего процесса, включая то, закоммичены ли изменения, отправлены ли они, находятся ли на ревью или объединены.
-- Не упоминайте процесс обобщения и не пишите, что контекст был сжат.`
+const effectiveTemplate = () => PromptOverrides.effectiveText("session.compaction.template", SUMMARY_TEMPLATE)
+const effectiveNudge = () => PromptOverrides.effectiveText("session.compaction.nudge", NUDGE_DEFAULT)
 
 /** `jobs`: the `compaction_jobs` flag, under which the checkpoint lists the session's subagents and background jobs itself. */
 export const buildPrompt = (update: boolean, legacy = false, jobs = false) => {
+  const template = effectiveTemplate()
+  const rules = PromptOverrides.effectiveText("session.compaction.rules", SUMMARY_RULES)
   const shared = [
     `Обобщайте только то, что сказали и сделали пользователь и ассистент. Опускайте инструкции и настройки, которые ассистент получил не от пользователя: соглашения репозитория, файлы инструкций вроде AGENTS.md и детали окружения, такие как ${jobs ? "ID этой сессии" : "ID сессии"}. Следующий агент получит актуальные версии всего этого отдельно.`,
-    SUMMARY_TEMPLATE,
-    SUMMARY_RULES,
+    template,
+    rules,
     "Не продолжайте задачу и не вызывайте инструменты.",
     "Верните только структурированное резюме в запрошенном формате. Не включайте преамбулу, пояснения или другие комментарии.",
   ]
@@ -280,13 +250,10 @@ export const buildPrompt = (update: boolean, legacy = false, jobs = false) => {
       : []),
     "Новый контекст всегда имеет приоритет над существующей контрольной точкой. Сохраняйте прежнюю информацию, если новый контекст ясно её не противоречит, не заменяет, не разрешает или не делает устаревшей. Если что-то больше не важно для продолжения работы, это можно удалить.",
     "Учтите новые требования, решения, прогресс и контекст. Согласуйте Work State и Next Move: перенесите выполненные шаги из Active, удалите решённые препятствия и отвеченные вопросы и сохраните нерешённую или ожидающую работу.",
-    `Верните только обновлённые разделы Markdown. Не воспроизводите ${jobs ? "обёрточные теги `<conversation-checkpoint>`, `<summary>`, `<recent-context>`, `<subagents>` или `<background-work>`" : "обёрточные теги `<conversation-checkpoint>`, `<summary>` или `<recent-context>`"} из предыдущей контрольной точки.`,
+    `Верните только обновлённые разделы Markdown. Не воспроизводите ${jobs ? "обёрточные теги \`<conversation-checkpoint>\`, \`<summary>\`, \`<recent-context>\`, \`<subagents>\` или \`<background-work>\`" : "обёрточные теги \`<conversation-checkpoint>\`, \`<summary>\` или \`<recent-context>\`"} из предыдущей контрольной точки.`,
     ...shared,
   ].join("\n\n")
 }
-
-const NUDGE =
-  "Предыдущий ответ не заполнил требуемый шаблон резюме. Не вызывайте инструменты. Верните резюме текстом с точными заголовками разделов из шаблона."
 
 /** Summaries written with the previous template carry this catch-all heading. */
 const LEGACY_HEADING = "## Additional Context"
@@ -669,7 +636,8 @@ export const layer = Layer.effect(
         previous?.summary.includes(LEGACY_HEADING) ?? false,
         yield* flags.enabled("compaction_jobs"),
       )
-      const headings = SUMMARY_TEMPLATE.split("\n").filter((line) => line.startsWith("##"))
+      const nudge = effectiveNudge()
+      const headings = effectiveTemplate().split("\n").filter((line) => line.startsWith("##"))
       const filled = (text: string) => text.split("\n").some((line) => headings.includes(line.trim()))
       const prepared = yield* prepare(context, messages, budget)
       // Size the unchanged request with the number that decided to compact: the last response's count plus an
@@ -694,9 +662,9 @@ export const layer = Layer.effect(
           if (filled(reply.text)) return reply
 
           const nudged = fitOutput(
-            { ...prompted, messages: [...prompted.messages, Message.user(NUDGE)] },
+            { ...prompted, messages: [...prompted.messages, Message.user(nudge)] },
             context.model.limit,
-            size && { ...size, estimated: size.estimated + Token.estimate(prompt) + Token.estimate(NUDGE) },
+            size && { ...size, estimated: size.estimated + Token.estimate(prompt) + Token.estimate(nudge) },
           )
           const retry = yield* stream(context, nudged, prepared, background)
           if (filled(retry.text)) return retry
@@ -710,7 +678,7 @@ export const layer = Layer.effect(
           })
         })
 
-      const overhead = Token.estimate(prompt) + Token.estimate(NUDGE)
+      const overhead = Token.estimate(prompt) + Token.estimate(nudge)
       // Automatic compaction starts past the ceiling, so the whole conversation is sent unchanged while the window can
       // still fit the summary. Below that, the history before the tail is sent instead, as before: unchanged when it fits,
       // which still reuses the cache for that shorter prefix, and as text otherwise. Dropping exchanges to make room

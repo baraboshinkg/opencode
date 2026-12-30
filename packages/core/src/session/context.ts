@@ -3,7 +3,9 @@ export * as SessionContext from "./context.js"
 import type { Message } from "@opencode/ai/effect"
 import { Model } from "../model.js"
 import { Permission } from "../permission.js"
+import { Global } from "@opencode/util/global"
 import { Context, Effect, Layer } from "effect"
+import path from "path"
 import { Agent } from "../agent.js"
 import type { SessionRequestKind } from "@opencode/plugin/effect/session"
 import { CodeModeAgents } from "../codemode/agents.js"
@@ -42,6 +44,7 @@ import { SessionHistory } from "./history.js"
 import { InstructionEntry } from "./instruction-entry.js"
 import { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
+import { PromptOverrides } from "./prompt-overrides.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { SessionStore } from "./store.js"
@@ -114,6 +117,7 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const agents = yield* Agent.Service
+    const global = yield* Global.Service
     const builtins = yield* InstructionBuiltIns.Service
     const model = yield* Model.Service
     const db = (yield* Database.Service).db
@@ -200,7 +204,15 @@ const layer = Layer.effect(
     const selectAgent = Effect.fnUntraced(function* (session: SessionSchema.Info) {
       const agent = yield* agents.select(session.agent)
       if (!agent.info) return yield* new AgentNotFoundError({ sessionID: session.id, agent: session.agent ?? agent.id })
-      return { ...agent, info: agent.info }
+      const info = agent.info
+      if (info.id === Agent.ID.make("plan") && info.instructions && typeof info.instructions !== "string") {
+        const directory = path.join(global.home, ".opencode", "plan")
+        return {
+          ...agent,
+          info: { ...info, instructions: PromptOverrides.planInstructions(info.instructions, directory) },
+        }
+      }
+      return { ...agent, info }
     })
 
     const select = Effect.fn("SessionContext.select")(function* (sessionID: SessionSchema.ID) {
@@ -357,6 +369,7 @@ export const node = makeLocationNode({
     CodeModeAgents.node,
     CodeModeApi.node,
     Config.node,
+    Global.node,
     Model.node,
     Database.node,
     Environment.node,

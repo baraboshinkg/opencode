@@ -19,6 +19,9 @@ import { canInline, userContent } from "./runner/to-llm-message.js"
 import { type AgentNotFoundError, AttachmentError, type SkillNotFoundError } from "./error.js"
 import { SessionHistory } from "./history.js"
 import { SessionModelRequest } from "./model-request.js"
+import { SessionSystemPrompt } from "./system-prompt.js"
+import { PromptDefaults } from "./prompt-defaults.js"
+import { PromptOverrides } from "./prompt-overrides.js"
 import { ModelRetry } from "../model-retry.js"
 import type { Model } from "../model.js"
 import { Tool } from "@opencode/schema/tool"
@@ -60,6 +63,10 @@ export interface Input {
   /** A JSON Schema with an object root. The model must answer by calling {@link OUTPUT_TOOL} with matching arguments. */
   readonly output?: JsonSchema.JsonSchema
 }
+
+/** Caller-supplied system keeps priority over model prompt policies (marked for generate hooks). */
+const explicitSystemPart = (text: string) =>
+  SystemPart.make(text, { metadata: { source: SessionSystemPrompt.EXPLICIT_SYSTEM_SOURCE } })
 
 const userMessage = Effect.fnUntraced(function* (input: Input) {
   if (!input.files?.length && !input.skills?.length) return Message.user(input.prompt)
@@ -107,7 +114,7 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
             agent,
             model,
             tools: input.output === undefined ? undefined : outputTools(input.output),
-            system: input.system === undefined ? [] : [SystemPart.make(input.system)],
+            system: input.system === undefined ? [] : [explicitSystemPart(input.system)],
             messages: [message],
             ...(input.output === undefined ? {} : { toolChoice: { type: "tool", name: OUTPUT_TOOL } }),
           })
@@ -138,7 +145,7 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
             agent: selection.agent.id,
             model,
             tools: input.output === undefined ? selection.tools : outputTools(input.output),
-            system: [...transcript.system, ...(input.system === undefined ? [] : [SystemPart.make(input.system)])],
+            system: [...transcript.system, ...(input.system === undefined ? [] : [explicitSystemPart(input.system)])],
             messages: [
               ...transcript.messages,
               ...(history.instructionUpdate ? [Message.system(history.instructionUpdate)] : []),
@@ -167,7 +174,15 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
                   toolChoice: { type: "auto" },
                   system: [
                     ...prepared.prepared.request.system,
-                    SystemPart.make(`Верните ответ, вызвав инструмент \`${OUTPUT_TOOL}\`.`),
+                    SystemPart.make(
+                      PromptOverrides.renderTemplate(
+                        PromptOverrides.effectiveText(
+                          "session.generate.tool_choice_nudge",
+                          PromptDefaults.GENERATE_TOOL_CHOICE_NUDGE,
+                        ),
+                        { OUTPUT_TOOL },
+                      ),
+                    ),
                   ],
                 },
                 prepared.prepared.options,
@@ -196,7 +211,24 @@ const isToolChoiceRejected = (error: unknown): error is AIError => {
 // Only the output tool, so the model has nothing else to call; the forced choice makes it answer through it.
 const outputTools = (schema: JsonSchema.JsonSchema): Snapshot => ({
   definitions: [
-    { type: "tool", name: OUTPUT_TOOL, description: "Верните ответ, вызвав этот инструмент.", inputSchema: schema },
+    {
+      type: "tool",
+      name: OUTPUT_TOOL,
+      description: PromptOverrides.effectiveText(
+        "session.generate.output_tool.description",
+        PromptDefaults.GENERATE_OUTPUT_TOOL_DESCRIPTION,
+      ),
+      inputSchema: schema,
+    },
   ],
-  execute: () => new Tool.Error({ message: `Инструмент ${OUTPUT_TOOL} только передаёт ответ и не выполняется.` }),
+  execute: () =>
+    new Tool.Error({
+      message: PromptOverrides.renderTemplate(
+        PromptOverrides.effectiveText(
+          "session.generate.output_tool.error",
+          PromptDefaults.GENERATE_OUTPUT_TOOL_ERROR_TEMPLATE,
+        ),
+        { OUTPUT_TOOL },
+      ),
+    }),
 })

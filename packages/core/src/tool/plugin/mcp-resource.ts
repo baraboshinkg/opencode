@@ -9,6 +9,21 @@ import { Mime } from "../../mime.js"
 import { Skill } from "../../skill.js"
 import { ReadToolFileSystem } from "../read-filesystem.js"
 
+export const ListInput = Schema.Struct({
+  server: Schema.optionalKey(
+    Schema.String.annotate({ description: "Имя MCP-сервера как в конфигурации. Опустите, чтобы перечислить все серверы." }),
+  ),
+})
+
+export const ReadInput = Schema.Struct({
+  server: Schema.String.annotate({
+    description: "Поле server обнаруженного ресурса.",
+  }),
+  uri: Schema.String.annotate({
+    description: "Точный URI ресурса из обнаружения, раскрытого uriTemplate или указанный пользователем.",
+  }),
+})
+
 export const Plugin = {
   id: "opencode.tools.mcp-resources",
   effect: Effect.fn("McpResourceTools.Plugin")(function* (ctx: Context) {
@@ -23,11 +38,7 @@ export const Plugin = {
           options: { namespace: "opencode", codemode: { idempotent: true } },
           description:
             "Перечисляет документы, записи и другие данные, предоставляемые MCP-серверами. Используйте, когда пользователь ссылается на что-то не являющееся локальным файлом, например URI с нестандартной схемой, затем загрузите совпадение через read_mcp_resource. Каждая запись указывает сервер для чтения. Шаблоны — ресурсы, адресуемые параметром вроде ID записи; подставьте значения в заполнители uriTemplate перед чтением.",
-          input: Schema.Struct({
-            server: Schema.optionalKey(
-              Schema.String.annotate({ description: "Имя MCP-сервера как в конфигурации. Опустите, чтобы перечислить все серверы." }),
-            ),
-          }),
+          input: ListInput,
           output: Schema.Struct({
             resources: Schema.Array(Mcp.Resource),
             templates: Schema.Array(Mcp.ResourceTemplate),
@@ -60,14 +71,7 @@ export const Plugin = {
           options: { namespace: "opencode", codemode: { idempotent: true } },
           description:
             "Читает один MCP-ресурс по серверу и URI. Не для локальных файлов. Всегда возвращает полное содержимое, а не срез или фильтрацию; слишком большой вывод усекается автоматически, а полное содержимое сохраняется в файл, который вы можете прочитать. Изображения и PDF показываются вам напрямую.",
-          input: Schema.Struct({
-            server: Schema.String.annotate({
-              description: "Поле server обнаруженного ресурса.",
-            }),
-            uri: Schema.String.annotate({
-              description: "Точный URI ресурса из обнаружения, раскрытого uriTemplate или указанный пользователем.",
-            }),
-          }),
+          input: ReadInput,
           output: Mcp.ResourceContent,
           execute: (input, context) =>
             Effect.gen(function* () {

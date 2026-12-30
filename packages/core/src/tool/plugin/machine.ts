@@ -14,7 +14,7 @@ import { Workspace } from "../../workspace.js"
 
 const ListOutput = Schema.Struct({ machines: Schema.Array(Machines.Info) })
 
-const FileInput = Schema.Struct({
+export const FileInput = Schema.Struct({
   from: Schema.String.annotate({
     description:
       "Файл для чтения: путь на машине вроде `gpu:~/data.bin` или на этом сервере вроде `/tmp/data.bin`.",
@@ -30,12 +30,12 @@ const Port = Schema.Struct({
   machine: Machines.Name,
   port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65_535 })),
 })
-const ForwardInput = Schema.Struct({
+export const ForwardInput = Schema.Struct({
   from: Port.annotate({ description: "Машина и loopback-порт для прослушивания" }),
   to: Port.annotate({ description: "Машина и loopback-порт, куда достигает каждое подключение" }),
 })
 const ForwardOutput = Schema.Struct({ id: Schema.String })
-const UnforwardInput = Schema.Struct({
+export const UnforwardInput = Schema.Struct({
   id: Schema.String.annotate({ description: "id, возвращённый `machine.forward`" }),
 })
 const UnforwardOutput = Schema.Struct({ removed: Schema.Boolean })

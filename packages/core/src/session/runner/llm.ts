@@ -34,6 +34,8 @@ import { SessionMessageTable } from "../sql.js"
 import { SessionTitle } from "../title.js"
 import { MediaLimit } from "../media-limit.js"
 import { SessionImageLimit } from "../image-limit.js"
+import { PromptDefaults } from "../prompt-defaults.js"
+import { PromptOverrides } from "../prompt-overrides.js"
 import { ThinkingSignature } from "../thinking-signature.js"
 import { toSessionError } from "../to-session-error.js"
 import { DrainResult, reach, Service, type Interface, type Position } from "./index.js"
@@ -53,11 +55,9 @@ const MAX_MEDIA_RECOVERIES = 4
 const PREFLIGHT_OVERFLOW_MESSAGE =
   "The prepared request overflowed the model context limit before sending; it was not sent and could not be reduced by automatic compaction."
 
-const MAX_STEPS_PROMPT =
-  "Это ваш последний шаг: инструменты не выполнятся. Ответьте, что вы сделали, что осталось и что делать дальше."
+const MAX_STEPS_PROMPT = PromptDefaults.RUNNER_MAX_STEPS_PROMPT
 
-const CONTINUE_AFTER_OUTPUT_LIMIT =
-  "Ваш последний ответ достиг лимита output-токенов (причина остановки: length). Не извиняйтесь, не пересказывайте и не повторяйте себя. Разбейте оставшуюся работу на меньшие части."
+const CONTINUE_AFTER_OUTPUT_LIMIT = PromptDefaults.RUNNER_OUTPUT_LIMIT_CONTINUE
 
 type DrainInput = Parameters<Interface["drain"]>[0]
 
@@ -399,8 +399,14 @@ const layer = Layer.effect(
                   ...transcript.messages,
                   Message.assistant(
                     endsTurnTool === undefined
-                      ? MAX_STEPS_PROMPT
-                      : `Это ваш последний шаг: выполнится только ${endsTurnTool}. Вызовите ${endsTurnTool} сейчас со своим результатом.`,
+                      ? PromptOverrides.effectiveText("session.runner.max_steps", MAX_STEPS_PROMPT)
+                      : PromptOverrides.renderTemplate(
+                          PromptOverrides.effectiveText(
+                            "session.runner.max_steps.codemode_agents",
+                            PromptDefaults.RUNNER_MAX_STEPS_TOOL_TEMPLATE,
+                          ),
+                          { endsTurnTool },
+                        ),
                   ),
                 ]
               : transcript.messages,
@@ -580,7 +586,10 @@ const layer = Layer.effect(
                 },
               })
             if (outcome.needsContinuation) return true
-            yield* bus.publish(SessionEvent.Synthetic, { sessionID, text: CONTINUE_AFTER_OUTPUT_LIMIT })
+            yield* bus.publish(SessionEvent.Synthetic, {
+              sessionID,
+              text: PromptOverrides.effectiveText("session.runner.output_limit_continue", CONTINUE_AFTER_OUTPUT_LIMIT),
+            })
             assistantMessageID = SessionMessage.ID.create()
           }),
           Compacted: Effect.fnUntraced(function* () {

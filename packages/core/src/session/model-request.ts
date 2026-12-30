@@ -44,6 +44,7 @@ import { SessionAffinity } from "./affinity.js"
 import { SessionHookMessage } from "./hook-message.js"
 import { SessionImageLimit } from "./image-limit.js"
 import { MediaLimit } from "./media-limit.js"
+import { PromptOverrides } from "./prompt-overrides.js"
 import { SessionModelTransport } from "./model-transport.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
@@ -144,7 +145,7 @@ export const baseTranscript = (
     system: [
       SystemPart.make(
         input.agent.system
-          ? input.agent.system
+          ? PromptOverrides.agentSystem(input.agent.id, input.agent.system)
           : SessionSystemPrompt.make(input.tools.definitions.map((tool) => tool.name)),
       ),
       {
@@ -462,7 +463,12 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Se
 const replaceCodeModeParallel = (system: Array<SystemPart>): Array<SystemPart> => {
   const first = system[0]
   if (first === undefined) return system
-  const text = first.text.replace(SessionSystemPrompt.PARALLEL_TOOLS_LINE, SessionSystemPrompt.CODEMODE_PARALLEL_LINE)
+  const parallel = PromptOverrides.effectiveText("session.system.parallel-tools", SessionSystemPrompt.PARALLEL_TOOLS_LINE)
+  const codemode = PromptOverrides.effectiveText(
+    "session.system.codemode-parallel",
+    SessionSystemPrompt.CODEMODE_PARALLEL_LINE,
+  )
+  const text = first.text.replace(parallel, () => codemode)
   if (text === first.text) return system
   return [{ ...first, text }, ...system.slice(1)]
 }
@@ -490,8 +496,9 @@ export const layer = Layer.effect(
       // its definition to a new key, so after the hook we find the tool by object identity.
       // Definitions are shared across steps and sessions, and hooks may edit schemas in place,
       // so each hook gets a deep copy.
+      const definitions = tools.definitions.map((definition) => PromptOverrides.applyToolDefinitionOverrides(definition))
       const given = new Map(
-        tools.definitions.map(
+        definitions.map(
           (t) => [{ description: t.description, input: JSON.parse(JSON.stringify(t.inputSchema)) }, t] as const,
         ),
       )
@@ -516,7 +523,7 @@ export const layer = Layer.effect(
       )
       // Match by identity first, then by key. Entries matching neither were invented by a
       // hook and are dropped. `t.name` stays the real name so execution can map renames back.
-      const byName = new Map(tools.definitions.map((t) => [t.name, t]))
+      const byName = new Map(definitions.map((t) => [t.name, t]))
       const hooked = new Map(
         Object.entries(shaped.tools ?? {}).flatMap(([name, d]) => {
           const t = given.get(d) ?? byName.get(name)

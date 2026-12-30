@@ -245,6 +245,15 @@ impl Client {
     );
     endpoint!(" `PUT /api/experimental/image-limit` (`imageLimit.write`)", experimental_image_limit_write, experimental_image_limit_write_call, json, ExperimentalImageLimitWriteOutput, input: ExperimentalImageLimitWriteInput);
     endpoint!(" `POST /api/experimental/image-limit/reset` (`imageLimit.reset`)", experimental_image_limit_reset, experimental_image_limit_reset_call, json, ExperimentalImageLimitResetOutput, input: ExperimentalImageLimitResetInput);
+    endpoint!(
+        " `GET /api/experimental/prompt-catalog` (`promptCatalog.get`)",
+        experimental_prompt_catalog_get,
+        experimental_prompt_catalog_get_call,
+        json,
+        ExperimentalPromptCatalogGetOutput
+    );
+    endpoint!(" `PUT /api/experimental/prompt-catalog` (`promptCatalog.save`)", experimental_prompt_catalog_save, experimental_prompt_catalog_save_call, json, ExperimentalPromptCatalogSaveOutput, input: ExperimentalPromptCatalogSaveInput);
+    endpoint!(" `POST /api/experimental/prompt-catalog/reset` (`promptCatalog.reset`)", experimental_prompt_catalog_reset, experimental_prompt_catalog_reset_call, json, ExperimentalPromptCatalogResetOutput, input: ExperimentalPromptCatalogResetInput);
     endpoint!(" `POST /api/experimental/space/write` (`space.write`)", experimental_space_write, experimental_space_write_call, json, ExperimentalSpaceWriteOutput, input: ExperimentalSpaceWriteInput);
     endpoint!(" `POST /api/experimental/space/sync` (`space.sync`)", experimental_space_sync, experimental_space_sync_call, json, ExperimentalSpaceSyncOutput, input: ExperimentalSpaceSyncInput);
     endpoint!(" `POST /api/experimental/space/subscribe` (`space.subscribe`)", experimental_space_subscribe, experimental_space_subscribe_call, empty, (), input: ExperimentalSpaceSubscribeInput);

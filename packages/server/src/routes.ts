@@ -24,6 +24,7 @@ import { VideoGeneration } from "@opencode/core/video-generation"
 import { Worktree } from "@opencode/core/worktree"
 import { Session } from "@opencode/core/session"
 import { SessionImageLimit } from "@opencode/core/session/image-limit"
+import { SessionPromptStore } from "@opencode/core/session/prompt-store"
 import { Instance } from "@opencode/core/instance/service"
 import { SessionAsset } from "@opencode/core/session/asset"
 import { SessionTransfer } from "@opencode/core/session/transfer"
@@ -101,6 +102,7 @@ const applicationServiceNodes = [
   Worktree.node,
   Session.node,
   SessionImageLimit.node,
+  SessionPromptStore.node,
   Instance.node,
   SessionTransfer.node,
   SessionAsset.node,

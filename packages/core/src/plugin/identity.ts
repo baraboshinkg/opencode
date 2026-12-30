@@ -5,15 +5,17 @@ import { define } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Model } from "@opencode/schema/model"
 import { Effect } from "effect"
+import { PromptDefaults } from "../session/prompt-defaults.js"
+import { PromptOverrides } from "../session/prompt-overrides.js"
 import { OptimizePlugin } from "./optimize.js"
 
 export function identity(model: { readonly name: string; readonly ref: Model.Ref }) {
-  return [
-    "# Your Model",
-    `- Name: ${model.name}`,
-    `- Provider ID: ${model.ref.providerID}`,
-    `- Model ID: ${model.ref.id}`,
-  ].join("\n")
+  const template = PromptOverrides.effectiveText("session.system.model_identity", PromptDefaults.MODEL_IDENTITY_TEMPLATE)
+  return PromptOverrides.renderTemplate(template, {
+    name: model.name,
+    providerID: model.ref.providerID,
+    id: model.ref.id,
+  })
 }
 
 export const Plugin = define({

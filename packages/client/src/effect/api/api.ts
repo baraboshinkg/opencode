@@ -46,6 +46,7 @@ import type { EnvSecret } from "@opencode/schema/env-secret"
 import type { Job } from "@opencode/schema/job"
 import type { Push } from "@opencode/schema/push"
 import type { ImageLimit } from "@opencode/schema/image-limit"
+import type { PromptCatalog } from "@opencode/schema/prompt-catalog"
 import type { Reference } from "@opencode/schema/reference"
 import type { Worktree } from "@opencode/schema/worktree"
 import type { Vcs } from "@opencode/schema/vcs"
@@ -60,7 +61,11 @@ export type ServerInfoOutput = {
   readonly urls: ReadonlyArray<string>
   readonly paths: { readonly tmp: string }
   readonly capabilities?:
-    | { readonly persistentPty?: boolean | undefined; readonly imageLimitSetting?: boolean | undefined }
+    | {
+        readonly persistentPty?: boolean | undefined
+        readonly imageLimitSetting?: boolean | undefined
+        readonly promptCatalogSetting?: boolean | undefined
+      }
     | undefined
 }
 export type ServerInfoOperation<E = never> = () => Effect.Effect<ServerInfoOutput, E>
@@ -3000,6 +3005,28 @@ export type ExperimentalImageLimitResetOperation<E = never> = (
   input: ExperimentalImageLimitResetInput,
 ) => Effect.Effect<ExperimentalImageLimitResetOutput, E>
 
+export type ExperimentalPromptCatalogGetOutput = PromptCatalog.Snapshot
+export type ExperimentalPromptCatalogGetOperation<E = never> = () => Effect.Effect<
+  ExperimentalPromptCatalogGetOutput,
+  E
+>
+
+export type ExperimentalPromptCatalogSaveInput = {
+  readonly id: PromptCatalog.ID
+  readonly text: PromptCatalog.Text | null
+  readonly expected: string | null
+}
+export type ExperimentalPromptCatalogSaveOutput = PromptCatalog.Snapshot
+export type ExperimentalPromptCatalogSaveOperation<E = never> = (
+  input: ExperimentalPromptCatalogSaveInput,
+) => Effect.Effect<ExperimentalPromptCatalogSaveOutput, E>
+
+export type ExperimentalPromptCatalogResetInput = { readonly id: PromptCatalog.ID; readonly expected: string | null }
+export type ExperimentalPromptCatalogResetOutput = PromptCatalog.Snapshot
+export type ExperimentalPromptCatalogResetOperation<E = never> = (
+  input: ExperimentalPromptCatalogResetInput,
+) => Effect.Effect<ExperimentalPromptCatalogResetOutput, E>
+
 export type ExperimentalSpaceWriteInput = {
   readonly changes: ReadonlyArray<{ readonly space: string; readonly key: string; readonly value: string | null }>
 }
@@ -3140,6 +3167,11 @@ export interface ExperimentalApi<E = never> {
     readonly get: ExperimentalImageLimitGetOperation<E>
     readonly write: ExperimentalImageLimitWriteOperation<E>
     readonly reset: ExperimentalImageLimitResetOperation<E>
+  }
+  readonly promptCatalog: {
+    readonly get: ExperimentalPromptCatalogGetOperation<E>
+    readonly save: ExperimentalPromptCatalogSaveOperation<E>
+    readonly reset: ExperimentalPromptCatalogResetOperation<E>
   }
   readonly space: {
     readonly write: ExperimentalSpaceWriteOperation<E>

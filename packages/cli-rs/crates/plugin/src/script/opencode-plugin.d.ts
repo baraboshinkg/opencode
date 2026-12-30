@@ -3087,6 +3087,36 @@ declare module "opencode:plugin" {
 
   export type PromptBase64 = string
 
+  export type PromptCatalogEntry = {
+    id: PromptCatalogID
+    group: string
+    owner: string
+    substitution: string
+    requestKinds: string[]
+    defaultText: PromptCatalogText
+    override: PromptCatalogText | null
+    effectiveText: PromptCatalogText
+    overrideSupported: boolean
+    incompatibility?: string
+  }
+
+  export type PromptCatalogID = string
+
+  export type PromptCatalogIncompatible = {
+    id: string
+    requestKinds: string[]
+    reason: string
+  }
+
+  export type PromptCatalogSnapshot = {
+    available: boolean
+    entries: PromptCatalogEntry[]
+    incompatible: PromptCatalogIncompatible[]
+    maxTextLength: number
+  }
+
+  export type PromptCatalogText = string
+
   export type PromptFileAttachment = {
     data: PromptBase64
     mime: string
@@ -3290,6 +3320,7 @@ declare module "opencode:plugin" {
     capabilities?: {
       persistentPty?: boolean | null
       imageLimitSetting?: boolean | null
+      promptCatalogSetting?: boolean | null
     } | null
   }
 
@@ -5422,6 +5453,18 @@ declare module "opencode:plugin" {
           }
           title?: string | null
         }) => Promise<PersistentPtyInfo>
+      }
+      promptCatalog: {
+        get: (input?: {}) => Promise<PromptCatalogSnapshot>
+        reset: (input: {
+          id: PromptCatalogID
+          expected: string | null
+        }) => Promise<PromptCatalogSnapshot>
+        save: (input: {
+          id: PromptCatalogID
+          text: PromptCatalogText | null
+          expected: string | null
+        }) => Promise<PromptCatalogSnapshot>
       }
       push: {
         device: {

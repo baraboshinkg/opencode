@@ -20,6 +20,8 @@ import { SessionSchema } from "../../session/schema.js"
 import { SubagentDepth } from "../../session/subagent-depth.js"
 import { SubagentJob } from "../../session/subagent-job.js"
 import { Flag } from "../../flag.js"
+import { PromptDefaults } from "../../session/prompt-defaults.js"
+import { PromptOverrides } from "../../session/prompt-overrides.js"
 import { waitOffered } from "../wait-guidance.js"
 
 export const name = "subagent"
@@ -298,7 +300,13 @@ export const Plugin = {
                       sessionID: child.id,
                       text:
                         existing === undefined
-                          ? ["Вы — субагент, запущенный другой сессией.", input.prompt].join("\n")
+                          ? [
+                              PromptOverrides.effectiveText(
+                                "subagent.child.framing",
+                                PromptDefaults.SUBAGENT_CHILD_FRAMING,
+                              ),
+                              input.prompt,
+                            ].join("\n")
                           : input.prompt,
                       ...(running ? {} : { resume: false }),
                     })
@@ -425,10 +433,10 @@ export const Plugin = {
           tool.description,
           "",
           "Доступные субагенты:",
-          ...available.map(
-            (agent) =>
-              `- ${agent.id}: ${agent.description ?? "Этого субагента следует вызывать только по явному запросу."}`,
-          ),
+          ...available.map((agent) => {
+            const description = PromptOverrides.agentDescription(String(agent.id), agent.description)
+            return `- ${agent.id}: ${description ?? "Этого субагента следует вызывать только по явному запросу."}`
+          }),
         ].join("\n")
       })
     yield* ctx.session.hook("context", hook)

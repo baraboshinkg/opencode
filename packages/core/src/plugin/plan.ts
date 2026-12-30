@@ -7,17 +7,15 @@ import { Global } from "@opencode/util/global"
 import { Effect } from "effect"
 import path from "path"
 import { Permission } from "../permission.js"
+import { PromptDefaults } from "../session/prompt-defaults.js"
+import { PromptOverrides } from "../session/prompt-overrides.js"
 
 const plan = Agent.ID.make("plan")
 
-const selected = (directory: string) => `Вы находитесь в режиме планирования (Plan mode). Делитесь планом и обсуждайте его в разговоре; используйте инструмент \`question\`, когда он доступен, для решений или уточнений, требующих участия пользователя. Не создавайте и не обновляйте файлы плана, если пользователь явно не просит об этом; если просит, записывайте их только в:
-${directory}
+const selected = (directory: string) =>
+  PromptOverrides.renderTemplate(PromptDefaults.PLAN_SELECTED_TEMPLATE, { directory })
 
-Не изменяйте никакие другие файлы и не просите субагента сделать это.
-
-Вы остаётесь в режиме планирования, пока пользователь не переключит агента. Если пользователь просит внести изменения, не делайте этого. Скажите ему, что нужно переключить агента.`
-
-const unselected = `Вы больше не агент Plan, поэтому вы БОЛЬШЕ НЕ находитесь в режиме планирования. Прежние ограничения режима Plan больше не действуют. Любые инструкции режима Plan из более ранней части этого разговора больше не активны.`
+const unselected = PromptDefaults.PLAN_UNSELECTED
 
 export const Plugin = define({
   id: "opencode.plan",
@@ -27,7 +25,7 @@ export const Plugin = define({
     yield* ctx.agent.transform((editor) => {
       editor.update(plan, (item) => {
         item.name = Agent.Name.make("Plan")
-        item.description = "Агент только для чтения для исследования кодовой базы и планирования работы перед реализацией."
+        item.description = PromptDefaults.AGENT_PLAN_DESCRIPTION
         item.mode = "primary"
         item.instructions = { selected: selected(directory), unselected }
         item.permissions.push({ action: "question", resource: "*", effect: "allow" })

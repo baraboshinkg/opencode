@@ -14,10 +14,8 @@ import { SessionContext } from "../session/context.js"
 import { SessionHistory } from "../session/history.js"
 import { SessionInbox } from "../session/inbox.js"
 import type { SessionMessage } from "../session/message.js"
-import CONTINUATION from "./goal/continuation.txt"
-import JUDGE from "./goal/judge.txt"
-import KICKOFF from "./goal/kickoff.txt"
-import REMINDER from "./goal/reminder.txt"
+import { PromptDefaults } from "../session/prompt-defaults.js"
+import { PromptOverrides } from "../session/prompt-overrides.js"
 
 export const MAX_OBJECTIVE = 4_000
 export const MAX_ROUNDS = 50
@@ -148,7 +146,7 @@ export const Plugin = define({
       shells: ReadonlyArray<string>,
       users: string[] | undefined,
     ) {
-      const prompt = render(JUDGE, {
+      const prompt = render(PromptOverrides.effectiveText("goal.judge", PromptDefaults.GOAL_JUDGE_TEMPLATE), {
         objective: escape(goal.objective),
         background:
           shells.length === 0
@@ -293,7 +291,9 @@ export const Plugin = define({
         if (messages.some((message) => message.role === "user" && Message.text(message).includes(objective))) return
         if (!(yield* round(sessionID, goal.id)).found || !sameRevision(yield* snapshot(sessionID), goal)) return
         event.messages.push({
-          text: render(REMINDER, { objective: escape(goal.objective) }),
+          text: render(PromptOverrides.effectiveText("goal.reminder", PromptDefaults.GOAL_REMINDER_TEMPLATE), {
+            objective: escape(goal.objective),
+          }),
           metadata: { source: "goal", goalID: goal.id, reminder: true },
         })
       }).pipe(Effect.catchCause((cause) => Effect.logWarning("failed to remind the model of the goal", { cause }))),
@@ -483,7 +483,9 @@ export const Plugin = define({
               })
             )
               yield* ctx.session.update({ sessionID: input.sessionID, title: truncate(text, 60) })
-            const kickoff = render(KICKOFF, { objective: escape(text) })
+            const kickoff = render(PromptOverrides.effectiveText("goal.kickoff", PromptDefaults.GOAL_KICKOFF_TEMPLATE), {
+              objective: escape(text),
+            })
             const metadata = { source: "goal", goalID: created.id }
             const attached = [input.prompt.files, input.prompt.agents, input.prompt.skills].some(
               (items) => items !== undefined && items.length > 0,
@@ -518,7 +520,7 @@ function excerpts(texts: string[]) {
 }
 
 function continuation(goal: State, feedback: ReadonlyArray<string | undefined>) {
-  return render(CONTINUATION, {
+  return render(PromptOverrides.effectiveText("goal.continuation", PromptDefaults.GOAL_CONTINUATION_TEMPLATE), {
     objective: escape(goal.objective),
     feedback: feedback.filter(Boolean).join("\n"),
   })

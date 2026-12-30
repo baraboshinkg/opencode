@@ -6,8 +6,23 @@ import { Bus } from "../bus.js"
 import { Command } from "../command.js"
 import { Location } from "../location.js"
 import { Mcp } from "../mcp/index.js"
-import PROMPT_INITIALIZE from "./command/initialize.txt"
-import PROMPT_REVIEW from "./command/review.txt"
+import { PromptDefaults } from "../session/prompt-defaults.js"
+import { PromptOverrides } from "../session/prompt-overrides.js"
+
+const builtinCommands = [
+  {
+    name: "init",
+    description: PromptDefaults.COMMAND_INIT_DESCRIPTION,
+    promptID: "command.init",
+    template: PromptDefaults.COMMAND_INIT_TEMPLATE,
+  },
+  {
+    name: "review",
+    description: PromptDefaults.COMMAND_REVIEW_DESCRIPTION,
+    promptID: "command.review",
+    template: PromptDefaults.COMMAND_REVIEW_TEMPLATE,
+  },
+] as const
 
 export const Plugin = define({
   id: "opencode.command",
@@ -27,19 +42,22 @@ export const Plugin = define({
     )
     loaded.prompts = yield* mcp.prompts()
     yield* ctx.command.transform((editor) => {
-      for (const [name, description, template] of [
-        ["init", "направленная настройка AGENTS.md", PROMPT_INITIALIZE],
-        ["review", "проверить изменения [commit|branch|pr], по умолчанию незакоммиченные", PROMPT_REVIEW],
-      ] as const) {
+      for (const command of builtinCommands) {
         editor.add({
-          name,
-          description,
+          name: command.name,
+          description: command.description,
           execute: (input) =>
             ctx.session
               .prompt({
                 ...input.prompt,
                 sessionID: input.sessionID,
-                text: append(template.replace("${path}", location.project.directory), input.prompt.text),
+                text: append(
+                  PromptOverrides.effectiveText(command.promptID, command.template).replace(
+                    "${path}",
+                    location.project.directory,
+                  ),
+                  input.prompt.text,
+                ),
                 delivery: input.delivery,
               })
               .pipe(Effect.asVoid),

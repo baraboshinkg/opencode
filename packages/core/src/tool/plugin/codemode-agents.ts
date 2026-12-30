@@ -27,6 +27,8 @@ import { SessionSchema } from "../../session/schema.js"
 import { SessionMessageTable } from "../../session/sql.js"
 import { SubagentCompletion } from "../../session/subagent-completion.js"
 import { SubagentDepth } from "../../session/subagent-depth.js"
+import { PromptDefaults } from "../../session/prompt-defaults.js"
+import { PromptOverrides } from "../../session/prompt-overrides.js"
 import { SessionStore } from "../../session/store.js"
 import { SessionStopTree } from "../../session/stop-tree.js"
 import { toSessionError } from "../../session/to-session-error.js"
@@ -45,7 +47,11 @@ const LLM_ATTEMPTS = 3
 /** Rounds a resumed agent() wait allows its child to consume its own script notices before giving up. */
 const BACKGROUND_ROUNDS = 100
 
-const REMINDER_PROMPT = `Вы завершили ответ, не вызвав ${OUTPUT_TOOL}. Вызовите его сейчас со своим результатом и больше ничего не делайте.`
+const reminderPrompt = () =>
+  PromptOverrides.renderTemplate(
+    PromptOverrides.effectiveText("tool.codemode_agents.reminder", PromptDefaults.CODEMODE_AGENTS_REMINDER_TEMPLATE),
+    { OUTPUT_TOOL },
+  )
 
 const schemaMissError = (sessionID: SessionSchema.ID) =>
   new CodeModeAgents.CallError({
@@ -586,9 +592,10 @@ export const Plugin = {
             // One reminder per attempt: a model that answered in text usually calls the tool when told. A resumed wait
             // finds that reminder as the latest user turn already, and resume above waited for its answer to settle.
             const [lastUser] = yield* sessions.messages({ sessionID: childID, limit: 1, order: "desc", type: "user" })
-            if (lastUser?.type === "user" && lastUser.text === REMINDER_PROMPT)
+            const reminderText = reminderPrompt()
+            if (lastUser?.type === "user" && lastUser.text === reminderText)
               return yield* failed(schemaMissError(childID))
-            yield* sessions.prompt({ sessionID: childID, text: REMINDER_PROMPT })
+            yield* sessions.prompt({ sessionID: childID, text: reminderText })
             const reminder = yield* Effect.result(resume())
             const reminded = yield* recordedOutput(childID, output)
             if (reminded !== undefined) return reminded.value
@@ -616,10 +623,11 @@ export const Plugin = {
           // One reminder per attempt: a model that answered in text usually calls the tool when told. A resumed wait
           // finds that reminder as the latest user turn already, and resume above waited for its answer to settle.
           const [lastUser] = yield* sessions.messages({ sessionID: childID, limit: 1, order: "desc", type: "user" })
-          if (lastUser?.type === "user" && lastUser.text === REMINDER_PROMPT)
+          const reminderText = reminderPrompt()
+          if (lastUser?.type === "user" && lastUser.text === reminderText)
             return yield* failed(schemaMissError(childID))
           const beforeReminder = (yield* lastAssistant(childID))?.id ?? cursor.afterID
-          yield* sessions.prompt({ sessionID: childID, text: REMINDER_PROMPT })
+          yield* sessions.prompt({ sessionID: childID, text: reminderText })
           const reminder = yield* Effect.result(resume())
           const reminderFailed = yield* lastAssistantAfter(childID, beforeReminder)
           if (reminderFailed?.error !== undefined) return yield* failedTurn(reminderFailed.error)
@@ -771,7 +779,7 @@ export const Plugin = {
                 const first = yield* recordedOutput(child.id, output, askAfterID)
                 if (first !== undefined) return first.value
                 // One reminder: a model that answered in text usually calls the tool when told.
-                yield* drainTurn(REMINDER_PROMPT)
+                yield* drainTurn(reminderPrompt())
                 if (join) yield* joinQuiescence(askAfterID)
                 const second = yield* recordedOutput(child.id, output, askAfterID)
                 if (second === undefined) return yield* schemaMissError(child.id)

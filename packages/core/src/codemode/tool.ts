@@ -46,6 +46,7 @@ import { CodeModeInputBlocks } from "./input-blocks.js"
 import { CodeModePath } from "./path.js"
 import type { Database } from "../database/database.js"
 import { CodeModeRepl } from "./repl.js"
+import { PromptOverrides } from "../session/prompt-overrides.js"
 import { CodeModeSnapshots } from "./snapshots.js"
 
 const ExecuteFile = Schema.Struct({
@@ -1342,9 +1343,12 @@ export const codeModeIdempotent = (tool: Info): boolean =>
 
 function adaptTool(inventory: Inventory, name: string, registration: Info): Tool.Tool<Run> {
   // Without Code Mode overrides, the Code Mode definition is the direct one.
-  const child =
+  const raw =
     (codemodeOverrides(registration) === undefined ? inventory.definitions?.get(name) : undefined) ??
     definition(registration, true)
+  // The same effective overrides feed provider definitions and the Code Mode catalog/search signature,
+  // including JSDoc descriptions rendered from the input schema.
+  const child = PromptOverrides.applyToolDefinitionOverrides(raw)
   const execute = (input: unknown, context: Tool.ToolContext) =>
     Run.use((run) => run.executeTool(name, registration, input, context))
   const idempotent = codeModeIdempotent(registration)

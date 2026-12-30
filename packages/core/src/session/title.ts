@@ -17,6 +17,7 @@ import type { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { SessionUsage } from "./usage.js"
 import { SessionStore } from "./store.js"
+import { PromptOverrides } from "./prompt-overrides.js"
 
 const MAX_LENGTH = 100
 const MAX_CONTEXT_LENGTH = 8_000
@@ -34,14 +35,33 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Se
 const truncate = (value: string) =>
   value.length <= MAX_LENGTH ? value : `${TextBoundary.head(value, MAX_LENGTH - 3)}...`
 // Framing the input as text to name keeps models from answering or carrying out the request instead.
-const messagePrompt = (text: string, currentTitle?: string) =>
-  `Вот первое сообщение диалога:\n\n<message>\n${text}\n</message>\n\n${
-    currentTitle
-      ? `Текущий заголовок: ${truncate(currentTitle)}\nОтветьте только другим заголовком.`
-      : "Ответьте только заголовком."
-  }`
-const conversationPrompt = (text: string, currentTitle: string) =>
-  `Вот диалог на данный момент:\n\n<conversation>\n${text}\n</conversation>\n\nТекущий заголовок: ${truncate(currentTitle)}\nОтветьте только другим заголовком.`
+const titleInstruction = (currentTitle?: string) =>
+  currentTitle
+    ? `Текущий заголовок: ${truncate(currentTitle)}\nОтветьте только другим заголовком.`
+    : "Ответьте только заголовком."
+const messagePrompt = (text: string, currentTitle?: string) => {
+  const override = PromptOverrides.overrideText("session.title.message")
+  if (override !== undefined) {
+    return PromptOverrides.renderTemplate(override, {
+      text,
+      currentTitle: currentTitle ?? "",
+      truncatedCurrentTitle: currentTitle ? truncate(currentTitle) : "",
+      titleInstruction: titleInstruction(currentTitle),
+    })
+  }
+  return `Вот первое сообщение диалога:\n\n<message>\n${text}\n</message>\n\n${titleInstruction(currentTitle)}`
+}
+const conversationPrompt = (text: string, currentTitle: string) => {
+  const override = PromptOverrides.overrideText("session.title.conversation")
+  if (override !== undefined) {
+    return PromptOverrides.renderTemplate(override, {
+      text,
+      currentTitle,
+      truncatedCurrentTitle: truncate(currentTitle),
+    })
+  }
+  return `Вот диалог на данный момент:\n\n<conversation>\n${text}\n</conversation>\n\nТекущий заголовок: ${truncate(currentTitle)}\nОтветьте только другим заголовком.`
+}
 export const isUntitled = (session: SessionSchema.Info) =>
   isExactRootFallback({
     title: session.title,
@@ -91,7 +111,9 @@ export const layer = Layer.effect(
         session: input.session,
         agent: input.agent.id,
         model: input.model,
-        system: input.agent.system ? [SystemPart.make(input.agent.system)] : [],
+        system: input.agent.system
+          ? [SystemPart.make(PromptOverrides.agentSystem(input.agent.id, input.agent.system))]
+          : [],
         messages: [Message.user(input.text)],
       })
       if (prepared.event.result !== undefined) return prepared.event.result

@@ -1,8 +1,10 @@
 import { ImageLimit } from "@opencode/schema/image-limit"
+import { PromptCatalog } from "@opencode/schema/prompt-catalog"
 import { HttpApiEndpoint, OpenApi } from "effect/http-api"
-import { ForbiddenError, InvalidRequestError } from "../errors.js"
+import { ConflictError, ForbiddenError, InvalidRequestError } from "../errors.js"
 
 const writeErrors = [InvalidRequestError, ForbiddenError] as const
+const promptWriteErrors = [InvalidRequestError, ForbiddenError, ConflictError] as const
 
 /** Lives in the `server.experimental` group (see `groups/experimental.ts`). */
 export const ImageLimitEndpoints = [
@@ -40,6 +42,46 @@ export const ImageLimitEndpoints = [
       summary: "Reset a provider image request limit",
       description:
         "Experimental. Remove a provider's saved image request limit so it uses the default. Available only on the managed desktop server.",
+      transform: (operation) => ({ ...operation, tags: ["experimental"] }),
+    }),
+  ),
+]
+
+export const PromptCatalogEndpoints = [
+  HttpApiEndpoint.get("promptCatalog.get", "/api/experimental/prompt-catalog", {
+    success: PromptCatalog.Snapshot,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.promptCatalog.get",
+      summary: "Read the built-in prompt catalog",
+      description:
+        "Experimental. Return the acting V2 built-in prompt catalog with exact defaults, saved overrides and effective text, plus explicit incompatible kinds. `available` is false on servers that do not own this setting.",
+      transform: (operation) => ({ ...operation, tags: ["experimental"] }),
+    }),
+  ),
+  HttpApiEndpoint.put("promptCatalog.save", "/api/experimental/prompt-catalog", {
+    payload: PromptCatalog.Save,
+    success: PromptCatalog.Snapshot,
+    error: promptWriteErrors,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.promptCatalog.save",
+      summary: "Save a built-in prompt override",
+      description:
+        "Experimental. Save override text for a built-in prompt, clearing it with null or the exact default text. `expected` is the previous override text from the snapshot; a mismatch is a 409 ConflictError. Available only on the managed desktop server.",
+      transform: (operation) => ({ ...operation, tags: ["experimental"] }),
+    }),
+  ),
+  HttpApiEndpoint.post("promptCatalog.reset", "/api/experimental/prompt-catalog/reset", {
+    payload: PromptCatalog.Reset,
+    success: PromptCatalog.Snapshot,
+    error: promptWriteErrors,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.promptCatalog.reset",
+      summary: "Reset a built-in prompt override",
+      description:
+        "Experimental. Remove a saved built-in prompt override so it uses the exact default. `expected` is the previous override text from the snapshot; a mismatch is a 409 ConflictError. Available only on the managed desktop server.",
       transform: (operation) => ({ ...operation, tags: ["experimental"] }),
     }),
   ),

@@ -22,7 +22,7 @@ export const originKey = "sessionOrigin"
 const Origin = Schema.Struct({ [originKey]: Schema.Struct({ sessionID: Session.ID }) })
 const NonEmpty = Schema.String.check(Schema.isMinLength(1))
 
-const CreateInput = Schema.Struct({
+export const CreateInput = Schema.Struct({
   title: Schema.optionalKey(NonEmpty),
   directory: Schema.optionalKey(NonEmpty).annotate({
     description:
@@ -35,7 +35,7 @@ const CreateInput = Schema.Struct({
   prompt: Schema.optionalKey(NonEmpty),
 })
 
-const PromptInput = Schema.Struct({
+export const PromptInput = Schema.Struct({
   sessionID: Session.ID,
   text: NonEmpty,
   queue: Schema.optionalKey(Schema.Boolean).annotate({ description: "Ждать завершения текущей работы сессии." }),

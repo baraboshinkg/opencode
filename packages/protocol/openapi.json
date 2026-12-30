@@ -17394,6 +17394,190 @@
         }
       }
     },
+    "/api/experimental/prompt-catalog": {
+      "get": {
+        "tags": ["experimental"],
+        "operationId": "experimental.promptCatalog.get",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "PromptCatalog.Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptCatalog.Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental. Return the acting V2 built-in prompt catalog with exact defaults, saved overrides and effective text, plus explicit incompatible kinds. `available` is false on servers that do not own this setting.",
+        "summary": "Read the built-in prompt catalog"
+      },
+      "put": {
+        "tags": ["experimental"],
+        "operationId": "experimental.promptCatalog.save",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "PromptCatalog.Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptCatalog.Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental. Save override text for a built-in prompt, clearing it with null or the exact default text. `expected` is the previous override text from the snapshot; a mismatch is a 409 ConflictError. Available only on the managed desktop server.",
+        "summary": "Save a built-in prompt override",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptCatalog.Save"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/prompt-catalog/reset": {
+      "post": {
+        "tags": ["experimental"],
+        "operationId": "experimental.promptCatalog.reset",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "PromptCatalog.Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptCatalog.Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental. Remove a saved built-in prompt override so it uses the exact default. `expected` is the previous override text from the snapshot; a mismatch is a 409 ConflictError. Available only on the managed desktop server.",
+        "summary": "Reset a built-in prompt override",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptCatalog.Reset"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/experimental/space/write": {
       "post": {
         "tags": ["experimental"],
@@ -21007,7 +21191,9 @@
             ],
             "description": "Максимальная длительность запуска только для code и shell, например \"10 minutes\", или false, чтобы убрать."
           },
-          "state": {}
+          "state": {
+            "description": "Заменить сохранённое состояние JSON (`input.state` для code-действий). Передайте `null`, чтобы сбросить."
+          }
         },
         "additionalProperties": false
       },
@@ -28587,6 +28773,167 @@
         "required": ["id", "name"],
         "additionalProperties": false
       },
+      "PromptCatalog.Entry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PromptCatalog.ID"
+          },
+          "group": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "substitution": {
+            "type": "string"
+          },
+          "requestKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "defaultText": {
+            "$ref": "#/components/schemas/PromptCatalog.Text"
+          },
+          "override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptCatalog.Text"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effectiveText": {
+            "$ref": "#/components/schemas/PromptCatalog.Text"
+          },
+          "overrideSupported": {
+            "type": "boolean"
+          },
+          "incompatibility": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "owner",
+          "substitution",
+          "requestKinds",
+          "defaultText",
+          "override",
+          "effectiveText",
+          "overrideSupported"
+        ],
+        "additionalProperties": false
+      },
+      "PromptCatalog.ID": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._\\[\\]-]{0,200}$"
+      },
+      "PromptCatalog.Incompatible": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "requestKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "requestKinds", "reason"],
+        "additionalProperties": false
+      },
+      "PromptCatalog.Reset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PromptCatalog.ID"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["id", "expected"],
+        "additionalProperties": false
+      },
+      "PromptCatalog.Save": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PromptCatalog.ID"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptCatalog.Text"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["id", "text", "expected"],
+        "additionalProperties": false
+      },
+      "PromptCatalog.Snapshot": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromptCatalog.Entry"
+            }
+          },
+          "incompatible": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromptCatalog.Incompatible"
+            }
+          },
+          "maxTextLength": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["available", "entries", "incompatible", "maxTextLength"],
+        "additionalProperties": false
+      },
+      "PromptCatalog.Text": {
+        "type": "string",
+        "maxLength": 100000
+      },
       "PromptInput.FileAttachment": {
         "type": "object",
         "properties": {
@@ -29419,6 +29766,16 @@
                     ]
                   },
                   "imageLimitSetting": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "promptCatalogSetting": {
                     "anyOf": [
                       {
                         "type": "boolean"

@@ -6,8 +6,10 @@ import { Plugin } from "@opencode/core/plugin/service"
 import { PtyTicket } from "@opencode/core/pty/ticket"
 import { Session } from "@opencode/core/session"
 import { SessionImageLimit } from "@opencode/core/session/image-limit"
+import { SessionPromptStore } from "@opencode/core/session/prompt-store"
 import { ShellSelect } from "@opencode/core/shell/select"
 import {
+  ConflictError,
   ForbiddenError,
   InvalidRequestError,
   PtyNotFoundError,
@@ -64,6 +66,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const locations = yield* LocationServiceMap.Service
     const sessions = yield* Session.Service
     const imageLimit = yield* SessionImageLimit.Service
+    const promptStore = yield* SessionPromptStore.Service
     const signal = yield* ServerHandoff.Service
     const endpoint = yield* makePersistentPtyHandoff({ pty, handoff: signal })
     const artifact = yield* makeArtifact
@@ -117,6 +120,13 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       )
       .handle("imageLimit.reset", (ctx) =>
         imageLimit.reset(ctx.payload.providerID).pipe(mapImageLimitError),
+      )
+      .handle("promptCatalog.get", () => promptStore.read())
+      .handle("promptCatalog.save", (ctx) =>
+        promptStore.save(ctx.payload.id, ctx.payload.text, ctx.payload.expected).pipe(mapPromptStoreError),
+      )
+      .handle("promptCatalog.reset", (ctx) =>
+        promptStore.reset(ctx.payload.id, ctx.payload.expected).pipe(mapPromptStoreError),
       )
       .handle("location.scratch", (ctx) => scratch(ctx.request))
       .handle("space.write", (ctx) => space.write(ctx.payload.changes))
@@ -360,6 +370,19 @@ const mapImageLimitError = <A>(effect: Effect.Effect<A, SessionImageLimit.Error>
       "SessionImageLimit.InvalidLimitError": (error) =>
         new InvalidRequestError({ message: error.message, kind: "invalid_limit", field: "limitMiB" }),
       "SessionImageLimit.UnavailableError": (error) => new ForbiddenError({ message: error.message }),
+    }),
+  )
+
+const mapPromptStoreError = <A>(effect: Effect.Effect<A, SessionPromptStore.Error>) =>
+  effect.pipe(
+    Effect.catchTags({
+      "SessionPromptStore.InvalidPromptError": (error) =>
+        new InvalidRequestError({ message: error.message, kind: "invalid_prompt", field: error.field }),
+      "SessionPromptStore.UnsupportedPromptError": (error) =>
+        new InvalidRequestError({ message: error.message, kind: "unsupported_prompt", field: "id" }),
+      "SessionPromptStore.PromptConflictError": (error) =>
+        new ConflictError({ message: error.message, resource: error.promptID }),
+      "SessionPromptStore.UnavailableError": (error) => new ForbiddenError({ message: error.message }),
     }),
   )
 

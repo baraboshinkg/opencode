@@ -46,9 +46,10 @@ import { SubagentJob } from "../subagent-job.js"
 import { SessionStopTree } from "../stop-tree.js"
 import { SubagentChild } from "../../subagent-child.js"
 import { SubagentReport } from "./subagent-report.js"
+import { PromptDefaults } from "../prompt-defaults.js"
+import { PromptOverrides } from "../prompt-overrides.js"
 
-const CONTINUE_AFTER_SERVER_RESTART =
-  "Сервер перезапустился, пока вы работали. Продолжите с места остановки, не повторяя уже выполненную работу."
+const CONTINUE_AFTER_SERVER_RESTART = PromptDefaults.RESTART_CONTINUE
 
 const RESUME_EXHAUSTED = {
   type: "aborted",
@@ -174,7 +175,7 @@ export const layer = (options?: Options) =>
         }
         yield* bus.publish(SessionEvent.Synthetic, {
           sessionID,
-          text: CONTINUE_AFTER_SERVER_RESTART,
+          text: PromptOverrides.effectiveText("session.restart.continue", CONTINUE_AFTER_SERVER_RESTART),
           description: "Continuing after restart",
           metadata: { notice: "restart" },
         })

@@ -21,6 +21,10 @@ const EventType = Schema.Struct({
   ),
 })
 
+export const ListInput = Schema.Struct({
+  server: Schema.String.annotate({ description: "Имя MCP-сервера как в конфигурации" }),
+})
+
 export const Plugin = {
   id: "opencode.tools.mcp-events",
   effect: Effect.fn("McpEventTools.Plugin")(function* (ctx: Context) {
@@ -33,9 +37,7 @@ export const Plugin = {
           name: "list_mcp_events",
           options: { namespace: "opencode", codemode: { idempotent: true } },
           description: "Перечисляет события, которые отправляет MCP-сервер. Используйте одно как триггер события автоматизации.",
-          input: Schema.Struct({
-            server: Schema.String.annotate({ description: "Имя MCP-сервера как в конфигурации" }),
-          }),
+          input: ListInput,
           output: Schema.Struct({ events: Schema.Array(EventType) }),
           execute: (input, context) =>
             Effect.gen(function* () {

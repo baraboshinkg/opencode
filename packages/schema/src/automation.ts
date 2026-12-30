@@ -252,9 +252,9 @@ export const Update = Schema.Struct({
   timeout: Schema.Union([Schema.String, Schema.Literal(false)])
     .annotate({ description: 'Максимальная длительность запуска только для code и shell, например "10 minutes", или false, чтобы убрать.' })
     .pipe(optional),
-  state: Schema.Json.pipe(optional).annotate({
+  state: Schema.Json.annotate({
     description: "Заменить сохранённое состояние JSON (`input.state` для code-действий). Передайте `null`, чтобы сбросить.",
-  }),
+  }).pipe(optional),
 }).annotate({ identifier: "Automation.Update" })
 export interface Update extends Schema.Schema.Type<typeof Update> {}
 
