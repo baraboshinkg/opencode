@@ -1,4 +1,5 @@
 import { ImageLimit } from "@opencode/schema/image-limit"
+import { OutputTokenLimit } from "@opencode/schema/output-token-limit"
 import { PromptCatalog } from "@opencode/schema/prompt-catalog"
 import { HttpApiEndpoint, OpenApi } from "effect/http-api"
 import { ConflictError, ForbiddenError, InvalidRequestError } from "../errors.js"
@@ -42,6 +43,45 @@ export const ImageLimitEndpoints = [
       summary: "Reset a provider image request limit",
       description:
         "Experimental. Remove a provider's saved image request limit so it uses the default. Available only on the managed desktop server.",
+      transform: (operation) => ({ ...operation, tags: ["experimental"] }),
+    }),
+  ),
+]
+
+export const OutputTokenLimitEndpoints = [
+  HttpApiEndpoint.get("outputTokenLimit.get", "/api/experimental/output-token-limit", {
+    success: OutputTokenLimit.Snapshot,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.outputTokenLimit.get",
+      summary: "Read the output token limit",
+      description:
+        "Experimental. Return the saved output token override, the environment/default fallback and the effective cap. `available` is false on servers that do not own this setting.",
+      transform: (operation) => ({ ...operation, tags: ["experimental"] }),
+    }),
+  ),
+  HttpApiEndpoint.put("outputTokenLimit.write", "/api/experimental/output-token-limit", {
+    payload: OutputTokenLimit.Write,
+    success: OutputTokenLimit.Snapshot,
+    error: writeErrors,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.outputTokenLimit.write",
+      summary: "Set the output token limit",
+      description:
+        "Experimental. Save a positive integer output token cap, or pass null to remove the saved override so the environment value or 32 000 applies. Available only on the managed desktop server.",
+      transform: (operation) => ({ ...operation, tags: ["experimental"] }),
+    }),
+  ),
+  HttpApiEndpoint.post("outputTokenLimit.reset", "/api/experimental/output-token-limit/reset", {
+    success: OutputTokenLimit.Snapshot,
+    error: writeErrors,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.outputTokenLimit.reset",
+      summary: "Reset the output token limit",
+      description:
+        "Experimental. Remove the saved output token override so the server uses OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX when valid, otherwise 32 000. Available only on the managed desktop server.",
       transform: (operation) => ({ ...operation, tags: ["experimental"] }),
     }),
   ),

@@ -6,6 +6,7 @@ import { Plugin } from "@opencode/core/plugin/service"
 import { PtyTicket } from "@opencode/core/pty/ticket"
 import { Session } from "@opencode/core/session"
 import { SessionImageLimit } from "@opencode/core/session/image-limit"
+import { SessionOutputTokenLimit } from "@opencode/core/session/output-token-limit"
 import { SessionPromptStore } from "@opencode/core/session/prompt-store"
 import { ShellSelect } from "@opencode/core/shell/select"
 import {
@@ -66,6 +67,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const locations = yield* LocationServiceMap.Service
     const sessions = yield* Session.Service
     const imageLimit = yield* SessionImageLimit.Service
+    const outputTokenLimit = yield* SessionOutputTokenLimit.Service
     const promptStore = yield* SessionPromptStore.Service
     const signal = yield* ServerHandoff.Service
     const endpoint = yield* makePersistentPtyHandoff({ pty, handoff: signal })
@@ -121,6 +123,11 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("imageLimit.reset", (ctx) =>
         imageLimit.reset(ctx.payload.providerID).pipe(mapImageLimitError),
       )
+      .handle("outputTokenLimit.get", () => outputTokenLimit.read())
+      .handle("outputTokenLimit.write", (ctx) =>
+        outputTokenLimit.write(ctx.payload.limitTokens).pipe(mapOutputTokenLimitError),
+      )
+      .handle("outputTokenLimit.reset", () => outputTokenLimit.reset().pipe(mapOutputTokenLimitError))
       .handle("promptCatalog.get", () => promptStore.read())
       .handle("promptCatalog.save", (ctx) =>
         promptStore.save(ctx.payload.id, ctx.payload.text, ctx.payload.expected).pipe(mapPromptStoreError),
@@ -370,6 +377,15 @@ const mapImageLimitError = <A>(effect: Effect.Effect<A, SessionImageLimit.Error>
       "SessionImageLimit.InvalidLimitError": (error) =>
         new InvalidRequestError({ message: error.message, kind: "invalid_limit", field: "limitMiB" }),
       "SessionImageLimit.UnavailableError": (error) => new ForbiddenError({ message: error.message }),
+    }),
+  )
+
+const mapOutputTokenLimitError = <A>(effect: Effect.Effect<A, SessionOutputTokenLimit.Error>) =>
+  effect.pipe(
+    Effect.catchTags({
+      "SessionOutputTokenLimit.InvalidTokensError": (error) =>
+        new InvalidRequestError({ message: error.message, kind: "invalid_limit", field: "limitTokens" }),
+      "SessionOutputTokenLimit.UnavailableError": (error) => new ForbiddenError({ message: error.message }),
     }),
   )
 

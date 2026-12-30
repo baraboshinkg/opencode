@@ -46,6 +46,7 @@ import type { EnvSecret } from "@opencode/schema/env-secret"
 import type { Job } from "@opencode/schema/job"
 import type { Push } from "@opencode/schema/push"
 import type { ImageLimit } from "@opencode/schema/image-limit"
+import type { OutputTokenLimit } from "@opencode/schema/output-token-limit"
 import type { PromptCatalog } from "@opencode/schema/prompt-catalog"
 import type { Reference } from "@opencode/schema/reference"
 import type { Worktree } from "@opencode/schema/worktree"
@@ -64,6 +65,7 @@ export type ServerInfoOutput = {
     | {
         readonly persistentPty?: boolean | undefined
         readonly imageLimitSetting?: boolean | undefined
+        readonly outputTokenLimitSetting?: boolean | undefined
         readonly promptCatalogSetting?: boolean | undefined
       }
     | undefined
@@ -3005,6 +3007,24 @@ export type ExperimentalImageLimitResetOperation<E = never> = (
   input: ExperimentalImageLimitResetInput,
 ) => Effect.Effect<ExperimentalImageLimitResetOutput, E>
 
+export type ExperimentalOutputTokenLimitGetOutput = OutputTokenLimit.Snapshot
+export type ExperimentalOutputTokenLimitGetOperation<E = never> = () => Effect.Effect<
+  ExperimentalOutputTokenLimitGetOutput,
+  E
+>
+
+export type ExperimentalOutputTokenLimitWriteInput = { readonly limitTokens: OutputTokenLimit.LimitTokens | null }
+export type ExperimentalOutputTokenLimitWriteOutput = OutputTokenLimit.Snapshot
+export type ExperimentalOutputTokenLimitWriteOperation<E = never> = (
+  input: ExperimentalOutputTokenLimitWriteInput,
+) => Effect.Effect<ExperimentalOutputTokenLimitWriteOutput, E>
+
+export type ExperimentalOutputTokenLimitResetOutput = OutputTokenLimit.Snapshot
+export type ExperimentalOutputTokenLimitResetOperation<E = never> = () => Effect.Effect<
+  ExperimentalOutputTokenLimitResetOutput,
+  E
+>
+
 export type ExperimentalPromptCatalogGetOutput = PromptCatalog.Snapshot
 export type ExperimentalPromptCatalogGetOperation<E = never> = () => Effect.Effect<
   ExperimentalPromptCatalogGetOutput,
@@ -3167,6 +3187,11 @@ export interface ExperimentalApi<E = never> {
     readonly get: ExperimentalImageLimitGetOperation<E>
     readonly write: ExperimentalImageLimitWriteOperation<E>
     readonly reset: ExperimentalImageLimitResetOperation<E>
+  }
+  readonly outputTokenLimit: {
+    readonly get: ExperimentalOutputTokenLimitGetOperation<E>
+    readonly write: ExperimentalOutputTokenLimitWriteOperation<E>
+    readonly reset: ExperimentalOutputTokenLimitResetOperation<E>
   }
   readonly promptCatalog: {
     readonly get: ExperimentalPromptCatalogGetOperation<E>

@@ -394,7 +394,7 @@ describe("OpenAIPlugin", () => {
     }),
   )
 
-  it.effect("omits the default output limit from OpenAI steps and compaction", () =>
+  it.effect("omits the default output limit from OpenAI requests of every kind", () =>
     Effect.gen(function* () {
       yield* addPlugin()
       const hooks = yield* PluginHooks.Service
@@ -407,15 +407,18 @@ describe("OpenAIPlugin", () => {
             messages: [],
             options: { maxTokens: 128_000 },
           }
+          const agent = Agent.ID.make("build")
           const events = [
-            yield* hooks.trigger("session", "context", { ...draft, agent: Agent.ID.make("build"), tools: {} }),
-            yield* hooks.trigger("session", "compaction", { ...draft, agent: Agent.ID.make("build"), tools: {} }),
+            yield* hooks.trigger("session", "context", { ...draft, agent, tools: {} }),
+            yield* hooks.trigger("session", "compaction", { ...draft, agent, tools: {} }),
+            yield* hooks.trigger("session", "generate", { ...draft, agent, tools: {} }),
+            yield* hooks.trigger("session", "title", draft),
           ]
           return events.map((event) => event.options.maxTokens)
         })
 
-      expect(yield* maxTokens(Provider.ID.openai)).toEqual([undefined, undefined])
-      expect(yield* maxTokens(Provider.ID.azure)).toEqual([128_000, 128_000])
+      expect(yield* maxTokens(Provider.ID.openai)).toEqual([undefined, undefined, undefined, undefined])
+      expect(yield* maxTokens(Provider.ID.azure)).toEqual([128_000, 128_000, 128_000, 128_000])
     }),
   )
 

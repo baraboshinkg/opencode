@@ -4,6 +4,7 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { PersistentPty } from "@opencode/core/persistent-pty"
 import { SessionImageLimit } from "@opencode/core/session/image-limit"
+import { SessionOutputTokenLimit } from "@opencode/core/session/output-token-limit"
 import { SessionPromptStore } from "@opencode/core/session/prompt-store"
 import { ForbiddenError, UnauthorizedError } from "@opencode/protocol/errors"
 import { Api } from "../api"
@@ -16,6 +17,7 @@ export const ServerHandler = HttpApiBuilder.group(Api, "server.server", (handler
   Effect.gen(function* () {
     const pairing = yield* ServerPairing.Service
     const imageLimit = yield* SessionImageLimit.Service
+    const outputTokenLimit = yield* SessionOutputTokenLimit.Service
     const promptStore = yield* SessionPromptStore.Service
     const auth = yield* ServerAuth.Config
     const denied = yield* RemoteAccess.make
@@ -37,6 +39,7 @@ export const ServerHandler = HttpApiBuilder.group(Api, "server.server", (handler
             capabilities: {
               persistentPty: PersistentPty.available,
               imageLimitSetting: imageLimit.available(),
+              outputTokenLimitSetting: outputTokenLimit.available(),
               promptCatalogSetting: promptStore.available(),
             },
           }

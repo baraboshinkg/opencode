@@ -103,6 +103,7 @@ import { TestDatabase } from "./lib/database"
 import { testEffect } from "./lib/effect"
 import { promptLocationNode } from "./fixture/prompt-location"
 import { httpFailure } from "./fixture/provider-failure"
+import { withEnv } from "./fixture/env"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Expected } from "./lib/session-message"
 import { permissionLayer } from "./lib/permission"
@@ -4698,24 +4699,34 @@ describe("SessionRunnerLLM", () => {
   })
 
   scenario("fits the output limit to the prompt size", function* (s) {
-    s.currentModel = fittedOutputModel
-    yield* s.llm.push(TestLLM.textWithUsage("Earlier answer", "text-fitted-first", 50_000))
-    yield* s.runPrompt("Earlier question")
-    yield* s.llm.push(TestLLM.text("Continued", "text-fitted-final"))
-    yield* s.runPrompt("Continue")
+    yield* withEnv({ OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: undefined }, () =>
+      Effect.gen(function* () {
+        s.currentModel = fittedOutputModel
+        yield* s.llm.push(TestLLM.textWithUsage("Earlier answer", "text-fitted-first", 75_000))
+        yield* s.runPrompt("Earlier question")
+        yield* s.llm.push(TestLLM.text("Continued", "text-fitted-final"))
+        yield* s.runPrompt("Continue")
 
-    expect(s.requests[0]?.maxTokens).toBe(64_000)
-    // 1% of the window stays unused, since strict providers reject a request that overshoots it by a few tokens.
-    expect(s.requests[1]?.maxTokens).toBeLessThan(99_000 - 50_000)
-    expect(s.requests[1]?.maxTokens).toBeGreaterThan(99_000 - 50_000 - 200)
+        // The default 32k cap applies first; 75k prompt leaves less than that in the 100k window.
+        expect(s.requests[0]?.maxTokens).toBe(32_000)
+        // 1% of the window stays unused, since strict providers reject a request that overshoots it by a few tokens.
+        expect(s.requests[1]?.maxTokens).toBeLessThan(99_000 - 75_000)
+        expect(s.requests[1]?.maxTokens).toBeGreaterThan(99_000 - 75_000 - 200)
+      }),
+    )
   })
 
   scenario("caps the output limit a large model advertises", function* (s) {
-    s.currentModel = largeOutputModel
-    yield* s.llm.push(TestLLM.text("Answer", "text-large-output"))
-    yield* s.runPrompt("Question")
+    yield* withEnv({ OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: undefined }, () =>
+      Effect.gen(function* () {
+        s.currentModel = largeOutputModel
+        yield* s.llm.push(TestLLM.text("Answer", "text-large-output"))
+        yield* s.runPrompt("Question")
 
-    expect(s.requests[0]?.maxTokens).toBe(256_000)
+        // The managed default cap applies even when the model advertises a larger output limit.
+        expect(s.requests[0]?.maxTokens).toBe(32_000)
+      }),
+    )
   })
 
   scenario("gives the summary its full output limit when the conversation overshot the threshold", function* (s) {

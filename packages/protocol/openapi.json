@@ -17394,6 +17394,160 @@
         }
       }
     },
+    "/api/experimental/output-token-limit": {
+      "get": {
+        "tags": ["experimental"],
+        "operationId": "experimental.outputTokenLimit.get",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OutputTokenLimit.Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputTokenLimit.Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental. Return the saved output token override, the environment/default fallback and the effective cap. `available` is false on servers that do not own this setting.",
+        "summary": "Read the output token limit"
+      },
+      "put": {
+        "tags": ["experimental"],
+        "operationId": "experimental.outputTokenLimit.write",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OutputTokenLimit.Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputTokenLimit.Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental. Save a positive integer output token cap, or pass null to remove the saved override so the environment value or 32 000 applies. Available only on the managed desktop server.",
+        "summary": "Set the output token limit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputTokenLimit.Write"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/output-token-limit/reset": {
+      "post": {
+        "tags": ["experimental"],
+        "operationId": "experimental.outputTokenLimit.reset",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OutputTokenLimit.Snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputTokenLimit.Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental. Remove the saved output token override so the server uses OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX when valid, otherwise 32 000. Available only on the managed desktop server.",
+        "summary": "Reset the output token limit"
+      }
+    },
     "/api/experimental/prompt-catalog": {
       "get": {
         "tags": ["experimental"],
@@ -27878,6 +28032,60 @@
       "Money.USDPerMillionTokens": {
         "type": "number"
       },
+      "OutputTokenLimit.LimitTokens": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "OutputTokenLimit.Snapshot": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputTokenLimit.LimitTokens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fallback": {
+            "$ref": "#/components/schemas/OutputTokenLimit.LimitTokens"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/OutputTokenLimit.LimitTokens"
+          },
+          "defaultTokens": {
+            "$ref": "#/components/schemas/OutputTokenLimit.LimitTokens"
+          },
+          "minimumTokens": {
+            "$ref": "#/components/schemas/OutputTokenLimit.LimitTokens"
+          }
+        },
+        "required": ["available", "value", "fallback", "effective", "defaultTokens", "minimumTokens"],
+        "additionalProperties": false
+      },
+      "OutputTokenLimit.Write": {
+        "type": "object",
+        "properties": {
+          "limitTokens": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputTokenLimit.LimitTokens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["limitTokens"],
+        "additionalProperties": false
+      },
       "PairingCode": {
         "type": "object",
         "properties": {
@@ -29766,6 +29974,16 @@
                     ]
                   },
                   "imageLimitSetting": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "outputTokenLimitSetting": {
                     "anyOf": [
                       {
                         "type": "boolean"

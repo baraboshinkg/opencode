@@ -246,6 +246,21 @@ impl Client {
     endpoint!(" `PUT /api/experimental/image-limit` (`imageLimit.write`)", experimental_image_limit_write, experimental_image_limit_write_call, json, ExperimentalImageLimitWriteOutput, input: ExperimentalImageLimitWriteInput);
     endpoint!(" `POST /api/experimental/image-limit/reset` (`imageLimit.reset`)", experimental_image_limit_reset, experimental_image_limit_reset_call, json, ExperimentalImageLimitResetOutput, input: ExperimentalImageLimitResetInput);
     endpoint!(
+        " `GET /api/experimental/output-token-limit` (`outputTokenLimit.get`)",
+        experimental_output_token_limit_get,
+        experimental_output_token_limit_get_call,
+        json,
+        ExperimentalOutputTokenLimitGetOutput
+    );
+    endpoint!(" `PUT /api/experimental/output-token-limit` (`outputTokenLimit.write`)", experimental_output_token_limit_write, experimental_output_token_limit_write_call, json, ExperimentalOutputTokenLimitWriteOutput, input: ExperimentalOutputTokenLimitWriteInput);
+    endpoint!(
+        " `POST /api/experimental/output-token-limit/reset` (`outputTokenLimit.reset`)",
+        experimental_output_token_limit_reset,
+        experimental_output_token_limit_reset_call,
+        json,
+        ExperimentalOutputTokenLimitResetOutput
+    );
+    endpoint!(
         " `GET /api/experimental/prompt-catalog` (`promptCatalog.get`)",
         experimental_prompt_catalog_get,
         experimental_prompt_catalog_get_call,

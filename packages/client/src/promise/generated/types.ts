@@ -10,6 +10,7 @@ export type ServerInfo = {
     | {
         persistentPty?: boolean | undefined
         imageLimitSetting?: boolean | undefined
+        outputTokenLimitSetting?: boolean | undefined
         promptCatalogSetting?: boolean | undefined
       }
     | undefined
@@ -514,6 +515,8 @@ export type PushLevel = "all" | "attention" | "none"
 export type PushRegistered = { publicKey: string }
 
 export type ImageLimitLimitMiB = number
+
+export type OutputTokenLimitLimitTokens = number
 
 export type PromptCatalogID = string
 
@@ -1382,6 +1385,15 @@ export type ImageLimitSnapshot = {
   defaultMiB: ImageLimitLimitMiB
   minimumMiB: ImageLimitLimitMiB
   maximumMiB: ImageLimitLimitMiB
+}
+
+export type OutputTokenLimitSnapshot = {
+  available: boolean
+  value: OutputTokenLimitLimitTokens | null
+  fallback: OutputTokenLimitLimitTokens
+  effective: OutputTokenLimitLimitTokens
+  defaultTokens: OutputTokenLimitLimitTokens
+  minimumTokens: OutputTokenLimitLimitTokens
 }
 
 export type PromptCatalogEntry = {
@@ -5829,6 +5841,14 @@ export type ExperimentalImageLimitWriteOutput = ImageLimitSnapshot
 export type ExperimentalImageLimitResetInput = { readonly providerID: string }
 
 export type ExperimentalImageLimitResetOutput = ImageLimitSnapshot
+
+export type ExperimentalOutputTokenLimitGetOutput = OutputTokenLimitSnapshot
+
+export type ExperimentalOutputTokenLimitWriteInput = { readonly limitTokens: number | null }
+
+export type ExperimentalOutputTokenLimitWriteOutput = OutputTokenLimitSnapshot
+
+export type ExperimentalOutputTokenLimitResetOutput = OutputTokenLimitSnapshot
 
 export type ExperimentalPromptCatalogGetOutput = PromptCatalogSnapshot
 

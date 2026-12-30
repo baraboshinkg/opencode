@@ -11,6 +11,7 @@ import {
   type Usage,
 } from "@opencode/ai/effect"
 import type { SessionCompactionResult } from "@opencode/plugin/effect/session"
+import { OutputTokenLimit } from "@opencode/schema/output-token-limit"
 import type { SessionError } from "@opencode/schema/session-error"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import {
@@ -1462,11 +1463,16 @@ const fitOutput = (request: LLMRequest, limit: SessionContext.Loaded["model"]["l
   const current = request.maxTokens
   if (current === undefined) return request
   const input = size ?? { measured: 0, estimated: estimateRequest(request) }
+  // The effective request limit may come from a hook above the server cap, so fit against `current` rather than
+  // re-applying the configured cap; only the catalog model limit and the room left are applied here.
   const maxTokens = Math.min(
     current,
     Math.max(
-      SessionModelRequest.outputLimit(limit, input),
-      Math.min(SUMMARY_OUTPUT_FLOOR, SessionModelRequest.outputLimit(limit, { measured: total(input), estimated: 0 })),
+      SessionModelRequest.outputLimit(limit, input, 0, current),
+      Math.min(
+        SUMMARY_OUTPUT_FLOOR,
+        SessionModelRequest.outputLimit(limit, { measured: total(input), estimated: 0 }, 0, current),
+      ),
     ),
   )
   if (maxTokens === current) return request
@@ -1575,11 +1581,12 @@ export const systemToolTextBytes = (request: Pick<LLMRequest, "system" | "tools"
 
 /**
  * Conservative guard near the hard windows limit of the request that hooks actually shaped: its output reserve is
- * the effective `maxTokens` on the request (TASK-11 connects the managed cap here), its token estimate reuses V2
- * measured prompt numbers plus the V2 estimator, and UTF-8 bytes of the new provider-visible messages and any
- * prefix bytes hooks added guard against dense text near the hard input limit. Needs a valid measured anchor, like
- * V1's tool-output preflight; invalid estimates fail closed instead of sending. Callers bound recovery to one
- * compaction, then return an overflow error.
+ * the effective `maxTokens` on the request after SessionModelRequest applied the managed output cap (TASK-11) and
+ * hooks possibly changed it; when a hook removes `maxTokens`, the caller supplies the same effective output cap so
+ * the fallback reserve does not revert to 32 000. The token estimate reuses V2 measured prompt numbers plus the V2 estimator, and UTF-8
+ * bytes of the new provider-visible messages and any prefix bytes hooks added guard against dense text near the hard
+ * input limit. Needs a valid measured anchor, like V1's tool-output preflight; invalid estimates fail closed instead
+ * of sending. Callers bound recovery to one compaction, then return an overflow error.
  */
 export const preparedRequestLimit = (input: {
   readonly request: LLMRequest
@@ -1590,6 +1597,8 @@ export const preparedRequestLimit = (input: {
   readonly baselineSystemToolBytes?: number
   readonly baselineMessageBytes?: number
   readonly baselinePrefixBytes?: number
+  /** Effective managed output cap (saved override, valid env, or 32 000) used when a hook removed maxTokens. */
+  readonly outputCap?: number
 }): PreparedRequestLimit => {
   const context = finiteNonNegative(input.limit.context)
   const inputLimit = finiteNonNegative(input.limit.input)
@@ -1597,7 +1606,9 @@ export const preparedRequestLimit = (input: {
   const estimated = finiteNonNegative(input.estimate.estimated)
   const tokenField = finiteNonNegative(input.request.maxTokens)
   const reserveInvalid = input.request.maxTokens !== undefined && tokenField === undefined
-  const fallbackReserve = finiteNonNegative(SessionModelRequest.outputLimit(input.limit)) ?? 32_000
+  const fallbackReserve =
+    finiteNonNegative(SessionModelRequest.outputLimit(input.limit, undefined, 0, input.outputCap)) ??
+    OutputTokenLimit.DEFAULT_TOKENS
   const outputReserve = tokenField ?? fallbackReserve
   const preparedTokensRaw = estimateRequest(input.request)
   const preparedTokens = finiteNonNegative(preparedTokensRaw)

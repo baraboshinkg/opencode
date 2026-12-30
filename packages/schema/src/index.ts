@@ -53,4 +53,5 @@ export {
 } from "./prompt.js"
 export { PromptInput } from "./prompt-input.js"
 export { PromptCatalog } from "./prompt-catalog.js"
+export { OutputTokenLimit } from "./output-token-limit.js"
 export * from "./schema.js"

@@ -349,6 +349,10 @@ import type {
   ExperimentalImageLimitWriteOutput,
   ExperimentalImageLimitResetInput,
   ExperimentalImageLimitResetOutput,
+  ExperimentalOutputTokenLimitGetOutput,
+  ExperimentalOutputTokenLimitWriteInput,
+  ExperimentalOutputTokenLimitWriteOutput,
+  ExperimentalOutputTokenLimitResetOutput,
   ExperimentalPromptCatalogGetOutput,
   ExperimentalPromptCatalogSaveInput,
   ExperimentalPromptCatalogSaveOutput,
@@ -2252,6 +2256,24 @@ const EndpointExperimentalImageLimitReset =
       raw["imageLimit.reset"]({ payload: { providerID: input["providerID"] } }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalOutputTokenLimitGet = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalOutputTokenLimitGetOutput>()(
+    raw["outputTokenLimit.get"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalOutputTokenLimitWrite =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalOutputTokenLimitWriteInput) =>
+    preserveEffect<ExperimentalOutputTokenLimitWriteOutput>()(
+      raw["outputTokenLimit.write"]({ payload: { limitTokens: input["limitTokens"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalOutputTokenLimitReset = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalOutputTokenLimitResetOutput>()(
+    raw["outputTokenLimit.reset"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
 const EndpointExperimentalPromptCatalogGet = (raw: RawClient["server.experimental"]) => () =>
   preserveEffect<ExperimentalPromptCatalogGetOutput>()(
     raw["promptCatalog.get"]({}).pipe(Effect.mapError(mapClientError)),
@@ -2382,6 +2404,11 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     get: EndpointExperimentalImageLimitGet(raw),
     write: EndpointExperimentalImageLimitWrite(raw),
     reset: EndpointExperimentalImageLimitReset(raw),
+  },
+  outputTokenLimit: {
+    get: EndpointExperimentalOutputTokenLimitGet(raw),
+    write: EndpointExperimentalOutputTokenLimitWrite(raw),
+    reset: EndpointExperimentalOutputTokenLimitReset(raw),
   },
   promptCatalog: {
     get: EndpointExperimentalPromptCatalogGet(raw),

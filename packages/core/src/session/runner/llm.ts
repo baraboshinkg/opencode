@@ -34,6 +34,7 @@ import { SessionMessageTable } from "../sql.js"
 import { SessionTitle } from "../title.js"
 import { MediaLimit } from "../media-limit.js"
 import { SessionImageLimit } from "../image-limit.js"
+import { SessionOutputTokenLimit } from "../output-token-limit.js"
 import { PromptDefaults } from "../prompt-defaults.js"
 import { PromptOverrides } from "../prompt-overrides.js"
 import { ThinkingSignature } from "../thinking-signature.js"
@@ -87,6 +88,7 @@ const layer = Layer.effect(
     const repl = yield* CodeModeRepl.Service
     const mediaLimits = yield* MediaLimit.Service
     const imageLimits = Option.getOrUndefined(yield* Effect.serviceOption(SessionImageLimit.Service))
+    const outputLimits = Option.getOrUndefined(yield* Effect.serviceOption(SessionOutputTokenLimit.Service))
     const imageWindowFor = Effect.fnUntraced(function* (context: SessionContext.Loaded) {
       const configuredMiB = imageLimits === undefined ? undefined : yield* imageLimits.setting(context.model.ref.providerID)
       const learnedTrigger = mediaLimits.bounds(context.session.id, context.model)?.totalBytes?.trigger
@@ -438,6 +440,8 @@ const layer = Layer.effect(
           limit: loaded.model.limit,
           estimate,
           anchorID: anchor?.id,
+          outputCap:
+            outputLimits === undefined ? SessionOutputTokenLimit.fallbackTokens() : yield* outputLimits.limit(),
           baselineTokens: SessionCompaction.estimateRequest(baseline),
           baselineSystemToolBytes: SessionCompaction.systemToolTextBytes({
             system: baseline.system,
@@ -697,6 +701,7 @@ export const node = makeLocationNode({
     Job.node,
     SessionTitle.node,
     MediaLimit.node,
+    SessionOutputTokenLimit.node,
     ThinkingSignature.node,
     Snapshot.node,
     PersistentPty.node,

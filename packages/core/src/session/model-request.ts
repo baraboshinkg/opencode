@@ -27,6 +27,7 @@ import type {
 } from "@opencode/plugin/effect/session"
 import type { Agent } from "@opencode/schema/agent"
 import type { Model } from "@opencode/schema/model"
+import { OutputTokenLimit } from "@opencode/schema/output-token-limit"
 import type { Content } from "@opencode/schema/tool"
 import { Cause, Context, Effect, Layer, Option, Result, Stream } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -44,6 +45,7 @@ import { SessionAffinity } from "./affinity.js"
 import { SessionHookMessage } from "./hook-message.js"
 import { SessionImageLimit } from "./image-limit.js"
 import { MediaLimit } from "./media-limit.js"
+import { SessionOutputTokenLimit } from "./output-token-limit.js"
 import { PromptOverrides } from "./prompt-overrides.js"
 import { SessionModelTransport } from "./model-transport.js"
 import { SessionRunnerModel } from "./runner/model.js"
@@ -58,10 +60,6 @@ const AUDIO_VIDEO_TRIGGER = { bytes: 60 * 1024 * 1024, count: 4 }
 const AUDIO_VIDEO_TARGET = { bytes: 30 * 1024 * 1024, count: 2 }
 const IMAGE_REMOVED =
   "[This image was removed to reduce the request size and is no longer visible. Do not make claims about its contents from memory. If needed, retrieve it again with an available tool or ask the user to attach it again.]"
-// Used when the catalog has no output limit for the model.
-const OUTPUT_TOKEN_FALLBACK = 32_000
-// No reply needs more, however much the model allows.
-const OUTPUT_TOKEN_MAX = 256_000
 // Prompt text is estimated at about 4 characters per token, which can run low on dense text such as code.
 const ESTIMATE_ERROR = 0.15
 // Share of the window a turn leaves unused when its output limit is fitted to the room left. Providers count a few
@@ -102,9 +100,19 @@ export interface Input {
   readonly inputTokens?: { readonly measured: number; readonly estimated: number }
 }
 
-/** The default output limit: the catalog limit, fitted to the room the prompt leaves in the context window. */
-export const outputLimit = (limit: Model.Info["limit"], inputTokens?: Input["inputTokens"], headroom = 0) => {
-  const requested = Math.min(limit.output > 0 ? limit.output : OUTPUT_TOKEN_FALLBACK, OUTPUT_TOKEN_MAX)
+/**
+ * The output limit applied to every request kind: the smaller of the model's catalog limit and the effective
+ * output cap (saved managed override, valid OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX, or 32 000). Primary and
+ * compaction requests additionally fit it to the room the prompt leaves in the context window.
+ */
+export const outputLimit = (
+  limit: Model.Info["limit"],
+  inputTokens?: Input["inputTokens"],
+  headroom = 0,
+  cap: number = OutputTokenLimit.DEFAULT_TOKENS,
+) => {
+  const ceiling = OutputTokenLimit.validTokens(cap) ? cap : OutputTokenLimit.DEFAULT_TOKENS
+  const requested = Math.min(limit.output > 0 ? limit.output : ceiling, ceiling)
   if (inputTokens === undefined || limit.context <= 0) return requested
   const room =
     Math.floor(limit.context * (1 - headroom)) -
@@ -482,6 +490,7 @@ export const layer = Layer.effect(
     const flags = Option.getOrUndefined(yield* Effect.serviceOption(Flag.Service))
     const mediaLimits = Option.getOrUndefined(yield* Effect.serviceOption(MediaLimit.Service))
     const imageLimits = Option.getOrUndefined(yield* Effect.serviceOption(SessionImageLimit.Service))
+    const outputLimits = Option.getOrUndefined(yield* Effect.serviceOption(SessionOutputTokenLimit.Service))
     const prepare = Effect.fn("SessionModelRequest.prepare")(function* <
       S extends SessionRequest & { tools?: Definitions },
     >(kind: SessionRequestKind, input: Input, shape: (draft: SessionRequest, tools: Definitions) => Effect.Effect<S>) {
@@ -504,8 +513,10 @@ export const layer = Layer.effect(
       )
       // Hooks see messages in hook shape; with none to run, the history isn't converted at all.
       const converted = yield* hooks.has("session", kind === "primary" ? "context" : kind, model.ref.providerID)
-      // Hooks see the default output limit and may change or remove it. Titles and generate keep the provider default,
-      // because their reasoning is hard to budget.
+      // Every request kind gets the effective output cap like V1's request preparation. Hooks may still change or
+      // remove maxTokens; the effective value after them is what the provider receives and the guard reserves.
+      const outputCap =
+        outputLimits === undefined ? SessionOutputTokenLimit.fallbackTokens() : yield* outputLimits.limit()
       const shaped = yield* shape(
         {
           sessionID: session.id,
@@ -514,10 +525,10 @@ export const layer = Layer.effect(
           messages: converted ? input.messages.map(SessionHookMessage.toHook) : input.messages,
           options:
             kind === "primary"
-              ? { maxTokens: outputLimit(model.limit, input.inputTokens, WINDOW_HEADROOM) }
+              ? { maxTokens: outputLimit(model.limit, input.inputTokens, WINDOW_HEADROOM, outputCap) }
               : kind === "compaction"
-                ? { maxTokens: outputLimit(model.limit, input.inputTokens) }
-                : {},
+                ? { maxTokens: outputLimit(model.limit, input.inputTokens, 0, outputCap) }
+                : { maxTokens: outputLimit(model.limit, undefined, 0, outputCap) },
         },
         Object.fromEntries(Array.from(given, ([d, t]) => [t.name, d])),
       )
@@ -721,5 +732,6 @@ export const node = makeLocationNode({
     Flag.node,
     MediaLimit.node,
     SessionImageLimit.node,
+    SessionOutputTokenLimit.node,
   ],
 })

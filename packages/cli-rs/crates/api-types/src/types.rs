@@ -16,6 +16,8 @@ pub struct ServerInfoCapabilities {
     pub persistent_pty: Option<bool>,
     #[serde(rename = "imageLimitSetting", default, skip_serializing_if = "Option::is_none")]
     pub image_limit_setting: Option<bool>,
+    #[serde(rename = "outputTokenLimitSetting", default, skip_serializing_if = "Option::is_none")]
+    pub output_token_limit_setting: Option<bool>,
     #[serde(rename = "promptCatalogSetting", default, skip_serializing_if = "Option::is_none")]
     pub prompt_catalog_setting: Option<bool>,
 }
@@ -13241,6 +13243,37 @@ pub struct ExperimentalImageLimitResetInput {
 
 /// Output of `Client::experimental_image_limit_reset`.
 pub type ExperimentalImageLimitResetOutput = ImageLimitSnapshot;
+
+/// `OutputTokenLimit.LimitTokens`
+pub type OutputTokenLimitLimitTokens = i64;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct OutputTokenLimitSnapshot {
+    pub available: bool,
+    #[serde(default)]
+    pub value: Option<OutputTokenLimitLimitTokens>,
+    pub fallback: OutputTokenLimitLimitTokens,
+    pub effective: OutputTokenLimitLimitTokens,
+    #[serde(rename = "defaultTokens")]
+    pub default_tokens: OutputTokenLimitLimitTokens,
+    #[serde(rename = "minimumTokens")]
+    pub minimum_tokens: OutputTokenLimitLimitTokens,
+}
+
+/// Output of `Client::experimental_output_token_limit_get`.
+pub type ExperimentalOutputTokenLimitGetOutput = OutputTokenLimitSnapshot;
+
+/// Input of `Client::experimental_output_token_limit_write`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalOutputTokenLimitWriteInput {
+    pub limit_tokens: Option<OutputTokenLimitLimitTokens>,
+}
+
+/// Output of `Client::experimental_output_token_limit_write`.
+pub type ExperimentalOutputTokenLimitWriteOutput = OutputTokenLimitSnapshot;
+
+/// Output of `Client::experimental_output_token_limit_reset`.
+pub type ExperimentalOutputTokenLimitResetOutput = OutputTokenLimitSnapshot;
 
 string_type!(PromptCatalogID, "`PromptCatalog.ID`");
 

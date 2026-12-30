@@ -353,6 +353,10 @@ import type {
   ExperimentalImageLimitWriteOutput,
   ExperimentalImageLimitResetInput,
   ExperimentalImageLimitResetOutput,
+  ExperimentalOutputTokenLimitGetOutput,
+  ExperimentalOutputTokenLimitWriteInput,
+  ExperimentalOutputTokenLimitWriteOutput,
+  ExperimentalOutputTokenLimitResetOutput,
   ExperimentalPromptCatalogGetOutput,
   ExperimentalPromptCatalogSaveInput,
   ExperimentalPromptCatalogSaveOutput,
@@ -2396,6 +2400,42 @@ export function make(options: ClientOptions) {
               method: "POST",
               path: `/api/experimental/image-limit/reset`,
               body: { providerID: input["providerID"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403],
+              empty: false,
+            },
+            requestOptions,
+          ),
+      },
+      outputTokenLimit: {
+        get: (requestOptions?: RequestOptions) =>
+          request<ExperimentalOutputTokenLimitGetOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/output-token-limit`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        write: (input: ExperimentalOutputTokenLimitWriteInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalOutputTokenLimitWriteOutput>(
+            {
+              method: "PUT",
+              path: `/api/experimental/output-token-limit`,
+              body: { limitTokens: input["limitTokens"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        reset: (requestOptions?: RequestOptions) =>
+          request<ExperimentalOutputTokenLimitResetOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/output-token-limit/reset`,
               successStatus: 200,
               declaredStatuses: [400, 401, 403],
               empty: false,

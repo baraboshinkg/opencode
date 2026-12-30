@@ -460,12 +460,40 @@ describe("GithubCopilotPlugin", () => {
       expect(JSON.parse(String(seen[0]?.init?.body))).toEqual({
         model: "gpt-4o-mini",
         stream: false,
-        max_tokens: 32,
         messages: [
           { role: "system", content: "You are a title generator." },
           { role: "user", content: "how do I make my python script faster" },
         ],
       })
+    }),
+  )
+
+  it.effect("omits the output limit for Copilot GPT requests of every kind", () =>
+    Effect.gen(function* () {
+      yield* addPlugin()
+      const hooks = yield* PluginHooks.Service
+      const agent = Agent.ID.make("build")
+      const draft = (id: string) => ({
+        sessionID: Session.ID.make("ses_test"),
+        model: Model.Ref.make({ providerID: Provider.ID.githubCopilot, id: Model.ID.make(id) }),
+        system: [],
+        messages: [],
+        options: { maxTokens: 128_000 },
+      })
+      const events = [
+        yield* hooks.trigger("session", "context", { ...draft("gpt-5"), agent, tools: {} }),
+        yield* hooks.trigger("session", "compaction", { ...draft("gpt-5"), agent, tools: {} }),
+        yield* hooks.trigger("session", "generate", { ...draft("gpt-5"), agent, tools: {} }),
+        yield* hooks.trigger("session", "title", draft("gpt-5")),
+      ]
+      expect(events.map((event) => event.options.maxTokens)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      ])
+      const nonGpt = yield* hooks.trigger("session", "context", { ...draft("claude-sonnet-4"), agent, tools: {} })
+      expect(nonGpt.options.maxTokens).toBe(128_000)
     }),
   )
 

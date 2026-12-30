@@ -2300,6 +2300,27 @@ pub fn experimental_image_limit_reset(
     call
 }
 
+/// `GET /api/experimental/output-token-limit` (`outputTokenLimit.get`)
+pub fn experimental_output_token_limit_get() -> Call<ExperimentalOutputTokenLimitGetOutput> {
+    Call::new("GET", "/api/experimental/output-token-limit".to_owned(), Reply::Json, 200, &[400, 401])
+}
+
+/// `PUT /api/experimental/output-token-limit` (`outputTokenLimit.write`)
+pub fn experimental_output_token_limit_write(
+    input: &ExperimentalOutputTokenLimitWriteInput,
+) -> Call<ExperimentalOutputTokenLimitWriteOutput> {
+    let mut call =
+        Call::new("PUT", "/api/experimental/output-token-limit".to_owned(), Reply::Json, 200, &[400, 401, 403]);
+    call.object();
+    call.field("limitTokens", &input.limit_tokens);
+    call
+}
+
+/// `POST /api/experimental/output-token-limit/reset` (`outputTokenLimit.reset`)
+pub fn experimental_output_token_limit_reset() -> Call<ExperimentalOutputTokenLimitResetOutput> {
+    Call::new("POST", "/api/experimental/output-token-limit/reset".to_owned(), Reply::Json, 200, &[400, 401, 403])
+}
+
 /// `GET /api/experimental/prompt-catalog` (`promptCatalog.get`)
 pub fn experimental_prompt_catalog_get() -> Call<ExperimentalPromptCatalogGetOutput> {
     Call::new("GET", "/api/experimental/prompt-catalog".to_owned(), Reply::Json, 200, &[400, 401])
@@ -3849,6 +3870,14 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             })
             .cast())
         })()),
+        "experimental.outputTokenLimit.get" => Some((|| Ok(experimental_output_token_limit_get().cast()))()),
+        "experimental.outputTokenLimit.write" => Some((|| {
+            Ok(experimental_output_token_limit_write(&ExperimentalOutputTokenLimitWriteInput {
+                limit_tokens: field(input, "limitTokens")?,
+            })
+            .cast())
+        })()),
+        "experimental.outputTokenLimit.reset" => Some((|| Ok(experimental_output_token_limit_reset().cast()))()),
         "experimental.promptCatalog.get" => Some((|| Ok(experimental_prompt_catalog_get().cast()))()),
         "experimental.promptCatalog.save" => Some((|| {
             Ok(experimental_prompt_catalog_save(&ExperimentalPromptCatalogSaveInput {

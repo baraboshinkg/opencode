@@ -503,12 +503,13 @@ export const OpenAIPlugin = define({
       Stream.runForEach((event) => syncPersistent(event.data.sessionID)),
       Effect.forkScoped({ startImmediately: true }),
     )
-    // The ChatGPT backend rejects a requested output limit, and OpenAI counts one against rate limits.
+    // The ChatGPT backend rejects a requested output limit, and OpenAI counts one against rate limits. Like V1,
+    // omit it from every request kind that carries a fitted output limit.
     const omitOutputLimit = (evt: SessionRequest) =>
       Effect.sync(() => {
         delete evt.options.maxTokens
       })
-    for (const name of ["context", "compaction"] as const)
+    for (const name of ["context", "compaction", "generate", "title"] as const)
       yield* ctx.session.hook(name, omitOutputLimit, { providerID: Provider.ID.openai })
     yield* ProviderRefresh.onSwitch(
       "openai",

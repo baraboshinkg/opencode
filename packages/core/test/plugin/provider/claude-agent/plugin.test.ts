@@ -649,10 +649,14 @@ describe("ClaudeAgentPlugin session hooks", () => {
 
       const compaction = yield* hooks.trigger("session", "compaction", hookEvent(session.id))
       expect(compaction.options.maxTokens).toBeUndefined()
+      const generate = yield* hooks.trigger("session", "generate", hookEvent(session.id))
+      expect(generate.options.maxTokens).toBeUndefined()
+      const title = yield* hooks.trigger("session", "title", hookEvent(session.id))
+      expect(title.options.maxTokens).toBeUndefined()
     }),
   )
 
-  it.live("keeps the configured output budget for chat and compaction even when it matches the fallback", () =>
+  it.live("keeps the configured output budget for every request kind even when it matches the fallback", () =>
     Effect.gen(function* () {
       const config = yield* Config.Test
       const document = Config.parseInline(
@@ -663,7 +667,7 @@ describe("ClaudeAgentPlugin session hooks", () => {
       yield* addAgents
       const hooks = yield* PluginHooks.Service
       const session = yield* newSession
-      for (const kind of ["context", "compaction"] as const) {
+      for (const kind of ["context", "compaction", "generate", "title"] as const) {
         const event = yield* hooks.trigger("session", kind, hookEvent(session.id))
         expect(event.options.maxTokens).toBe(32_000)
       }

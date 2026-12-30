@@ -2848,6 +2848,17 @@ declare module "opencode:plugin" {
 
   export type MoneyUSDPerMillionTokens = number
 
+  export type OutputTokenLimitLimitTokens = number
+
+  export type OutputTokenLimitSnapshot = {
+    available: boolean
+    value: OutputTokenLimitLimitTokens | null
+    fallback: OutputTokenLimitLimitTokens
+    effective: OutputTokenLimitLimitTokens
+    defaultTokens: OutputTokenLimitLimitTokens
+    minimumTokens: OutputTokenLimitLimitTokens
+  }
+
   export type PairingCode = {
     code: string
     expires_in: number
@@ -3320,6 +3331,7 @@ declare module "opencode:plugin" {
     capabilities?: {
       persistentPty?: boolean | null
       imageLimitSetting?: boolean | null
+      outputTokenLimitSetting?: boolean | null
       promptCatalogSetting?: boolean | null
     } | null
   }
@@ -5406,6 +5418,13 @@ declare module "opencode:plugin" {
             error: string
           }>
         }
+      }
+      outputTokenLimit: {
+        get: (input?: {}) => Promise<OutputTokenLimitSnapshot>
+        reset: (input?: {}) => Promise<OutputTokenLimitSnapshot>
+        write: (input: {
+          limitTokens: OutputTokenLimitLimitTokens | null
+        }) => Promise<OutputTokenLimitSnapshot>
       }
       persistentPty: {
         connectToken: (input: {

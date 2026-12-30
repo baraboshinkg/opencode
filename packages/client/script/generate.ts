@@ -25,6 +25,7 @@ import { Generate } from "@opencode/schema/generate"
 import { Instruction } from "@opencode/schema/instruction"
 import { InstructionEntry } from "@opencode/schema/instruction-entry"
 import { ImageLimit } from "@opencode/schema/image-limit"
+import { OutputTokenLimit } from "@opencode/schema/output-token-limit"
 import { PromptCatalog } from "@opencode/schema/prompt-catalog"
 import { Integration } from "@opencode/schema/integration"
 import { Job } from "@opencode/schema/job"
@@ -91,6 +92,7 @@ const effectTypeReferences = [
   ...namespaceTypes("Instruction", "@opencode/schema/instruction", Instruction),
   ...namespaceTypes("InstructionEntry", "@opencode/schema/instruction-entry", InstructionEntry),
   ...namespaceTypes("ImageLimit", "@opencode/schema/image-limit", ImageLimit),
+  ...namespaceTypes("OutputTokenLimit", "@opencode/schema/output-token-limit", OutputTokenLimit),
   ...namespaceTypes("PromptCatalog", "@opencode/schema/prompt-catalog", PromptCatalog),
   ...namespaceTypes("Integration", "@opencode/schema/integration", Integration),
   ...namespaceTypes("Job", "@opencode/schema/job", Job),

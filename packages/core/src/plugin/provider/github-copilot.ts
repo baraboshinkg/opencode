@@ -1,5 +1,5 @@
 import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
-import type { SessionRequestKind, SessionTitle } from "@opencode/plugin/effect/session"
+import type { SessionRequest, SessionRequestKind, SessionTitle } from "@opencode/plugin/effect/session"
 import { isRecord } from "@opencode/util/record"
 import { Clock, Effect, Option, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -478,6 +478,13 @@ export const GithubCopilotPlugin = define({
         }),
       { providerID: Provider.ID.githubCopilot },
     )
+    // Match the Copilot client and V1: omit the requested output limit for GPT models on every request kind.
+    const omitGptOutputLimit = (evt: SessionRequest) =>
+      Effect.sync(() => {
+        if (String(evt.model.id).toLowerCase().includes("gpt")) delete evt.options.maxTokens
+      })
+    for (const name of ["context", "compaction", "generate", "title"] as const)
+      yield* ctx.session.hook(name, omitGptOutputLimit, { providerID: Provider.ID.githubCopilot })
     // GitHub's integration guide designates session naming as a utility scenario served by
     // free, rate-limited utility models. Any failure leaves the result unset so the normal
     // billable title path still runs.
@@ -641,7 +648,9 @@ export function utilityTitle(
           model: input.model,
           messages,
           stream: false,
-          ...(typeof request.options.maxTokens === "number" ? { max_tokens: request.options.maxTokens } : {}),
+          ...(typeof request.options.maxTokens === "number" && !input.model.toLowerCase().includes("gpt")
+            ? { max_tokens: request.options.maxTokens }
+            : {}),
         }),
       })
       if (!response.ok) throw new Error(`Utility title request failed: ${response.status}`)
