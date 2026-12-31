@@ -26,6 +26,13 @@ pub const MAX_ARMED_SPAN: f64 = 0.45;
 /// not explicitly overridden, coalescing rapid mid-stream arrivals to latest-content while still
 /// emitting the first chunk and final completed text immediately.
 const SOFTWARE_REVEAL_DT: f64 = 1.0 / 30.0;
+/// Largest arrival rate tracked during live streaming. Batched provider traffic can exceed the
+/// previous 2.4 KB/s ceiling; underestimating it turns the adaptive bucket into a sustained
+/// visible backlog while a burst still stays bounded below this rate.
+const MAX_ARRIVAL_RATE: f64 = 16_000.0;
+/// Longest predicted backlog drain while streaming. Beyond this, the bucket catches up harder
+/// and ramps its rate faster so a burst cannot leave text far behind its arrival.
+const MAX_BACKLOG_DRAIN_SECS: f64 = 0.09;
 
 /// Target drip cadence: 120 Hz on ProMotion displays, 60 Hz otherwise.
 pub(super) fn drip_step(hz: Option<f64>) -> f64 {
@@ -279,7 +286,7 @@ impl Drip {
         if len > self.last_len {
             let added = (len - self.last_len) as f64;
             let gap = (now - self.last_arrival).clamp(0.016, 0.35);
-            let inst_rate = (added / gap).clamp(24.0, 2400.0);
+            let inst_rate = (added / gap).clamp(24.0, MAX_ARRIVAL_RATE);
             let w = 1.0 - (-gap / 0.28).exp();
             self.arr_rate += (inst_rate - self.arr_rate) * w;
             self.ema_batch_dt = self.ema_batch_dt * 0.65 + gap * 0.35;
@@ -390,7 +397,10 @@ impl Drip {
         } else {
             (arr_rate * (backlog / c_des.max(8.0))).max(backlog / tau).max(18.0)
         };
-        let smooth_tau = if v_target > self.rate { 0.065 } else { 0.140 };
+        let backlog_floor = backlog / MAX_BACKLOG_DRAIN_SECS;
+        let v_target = v_target.max(backlog_floor);
+        let overloaded = backlog > self.rate * MAX_BACKLOG_DRAIN_SECS;
+        let smooth_tau = if v_target > self.rate { if overloaded { 0.040 } else { 0.065 } } else { 0.140 };
         let alpha = if dt > 0.0 { 1.0 - (-dt / smooth_tau).exp() } else { 0.0 };
         let rate = self.rate + (v_target - self.rate) * alpha;
         let cursor = if dt > 0.0 { (self.cursor + rate * dt).min(len as f64) } else { self.cursor };

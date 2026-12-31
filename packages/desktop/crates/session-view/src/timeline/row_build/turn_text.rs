@@ -113,8 +113,10 @@ impl RowSpec {
         // streaming height floor at the close, even before text.ended. The same live
         // tail GrowTrack keeps its velocity and the row's landing callback.
         let row = self.wrap_text(s, max_w, pl, streaming, landing, col().w_full().pt(if shown_body.trim().is_empty() { 0.0 } else { pt }).child(md_el));
-        // Cards and diagrams keep their own edge.
-        let row = if streaming && facts.trim > 0.0 && !facts.release_floor
+        // Cards and diagrams keep their own edge. Once the complete text is shown the
+        // stream has stopped feeding new heights: keep the ordinary climb instead of
+        // latching Rune's follow-text cadence (capped at 870 pt/s) for the whole settle.
+        let row = if streaming && shown_body.len() < full_len && facts.trim > 0.0 && !facts.release_floor
             && !s.reduced_motion() && !s.software_decorative_reduced()
         {
             row.adaptive_stream(room)
