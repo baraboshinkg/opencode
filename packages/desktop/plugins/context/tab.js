@@ -537,4 +537,9 @@ module.exports = {
             _rawModal.closeRawModal(env);
         }
     },
+    refreshRawModal: (env, immediate) => {
+        if (_rawModal !== null) {
+            _rawModal.refreshRawModal(env, immediate);
+        }
+    },
 };

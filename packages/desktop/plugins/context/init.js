@@ -122,6 +122,45 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     register();
+
+    function refreshOpenRaw(immediate) {
+        if (!_tab || env.state === null || !env.state.rawModal) return;
+        _tab.refreshRawModal(env, immediate);
+    }
+
+    function eventSessionId(event) {
+        const payload = event && event.data;
+        const data = payload && typeof payload === "object" && payload.sessionID == null && payload.data && typeof payload.data === "object" ? payload.data : payload;
+        return data && typeof data === "object" ? data.sessionID : undefined;
+    }
+
+    function onSessionEvent(prefix, immediate) {
+        env.Server.OnEvent(prefix).Connect((event) => {
+            if (!env.state || !env.state.rawModal) return;
+            const sid = eventSessionId(event);
+            if (sid && sid !== env.state.rawModal.sid) return;
+            refreshOpenRaw(immediate);
+        });
+    }
+
+    // Live raw-dialog refresh: coalesce busy epoch changes to 100 ms and flush immediately on
+    // completion/focus/visibility, matching the V1 selected-source batching without extra model calls.
+    onSessionEvent("session.inbox.delivered", false);
+    onSessionEvent("session.synthetic", false);
+    onSessionEvent("session.compaction.ended", true);
+    onSessionEvent("session.execution.succeeded", true);
+    onSessionEvent("session.execution.failed", true);
+    onSessionEvent("session.execution.interrupted", true);
+    ctx.FocusChanged.Connect((focused) => {
+        if (focused) refreshOpenRaw(true);
+    });
+    const AppService = ctx.GetService("App");
+    if (AppService && AppService.VisibilityChanged && typeof AppService.VisibilityChanged.Connect === "function") {
+        AppService.VisibilityChanged.Connect((visible) => {
+            if (visible) refreshOpenRaw(true);
+        });
+    }
+
     I18n.Changed.Connect(() => {
         register();
     });

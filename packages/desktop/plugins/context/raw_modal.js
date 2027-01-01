@@ -252,6 +252,180 @@ function loadRawPart(env, rm, part, scrollIntoView) {
     });
 }
 
+const RAW_REFRESH_THROTTLE_MS = 100;
+
+function rawItemSig(it) {
+    const ref = (it && it.ref) || {};
+    return [
+        it ? it.idx : -1,
+        it ? it.slot : "",
+        it ? it.cat : "",
+        it ? it.wire : "",
+        it ? it.title : "",
+        it ? it.chars : 0,
+        it ? it.estTok : 0,
+        it ? it.offsetTok : 0,
+        it ? it.meta : "",
+        ref.kind || "", ref.messageID || "", ref.partID || "",
+        ref.index == null ? "" : ref.index,
+        ref.name || "", ref.source || "", ref.toolName || "",
+    ].join("\u0001");
+}
+
+function rawDataSig(data) {
+    const items = Array.isArray(data && data.items) ? data.items : [];
+    return [
+        Array.isArray(data && data.items) ? "1" : "0",
+        String(data && data.measuredPrompt != null ? data.measuredPrompt : 0),
+        String(data && data.totalEstTok != null ? data.totalEstTok : 0),
+        String(data && data.messageCount != null ? data.messageCount : 0),
+        items.map(rawItemSig).join("\u0002"),
+    ].join("\u0003");
+}
+
+function sameRawSource(a, b) {
+    if (!a || !b || a.slot !== b.slot || a.cat !== b.cat) return false;
+    const ra = a.ref || {}, rb = b.ref || {};
+    return (ra.kind || "") === (rb.kind || "") &&
+        (ra.messageID || "") === (rb.messageID || "") &&
+        (ra.partID || "") === (rb.partID || "") &&
+        (ra.name || "") === (rb.name || "") &&
+        (ra.source || "") === (rb.source || "") &&
+        (ra.toolName || "") === (rb.toolName || "") &&
+        ((ra.index == null ? null : ra.index) === (rb.index == null ? null : rb.index));
+}
+
+function applyRawDataRefresh(env, rm, res) {
+    const prev = rm.data || {};
+    const prevSeq = typeof prev.throughSeq === "number" ? prev.throughSeq : null;
+    const nextSeq = typeof res.throughSeq === "number" ? res.throughSeq : null;
+    if (prevSeq != null && nextSeq != null && nextSeq < prevSeq) return false; // discard stale response
+    const oldItems = Array.isArray(prev.items) ? prev.items : [];
+    const newItems = Array.isArray(res.items) ? res.items : [];
+    const oldSel = oldItems[rm.selectedIdx] || null;
+    if (rawDataSig(prev) === rawDataSig(res)) {
+        rm.data = res;
+        return false;
+    }
+    let newSelIdx = rm.selectedIdx;
+    let matched = false;
+    if (oldSel) {
+        const hit = newItems.find((it) => sameRawSource(oldSel, it));
+        if (hit) { newSelIdx = newItems.indexOf(hit); matched = true; }
+        else newSelIdx = newItems.length > 0 ? 0 : -1;
+    } else if (!newItems[newSelIdx]) newSelIdx = newItems.length > 0 ? 0 : -1;
+    const newSel = newSelIdx >= 0 ? newItems[newSelIdx] || null : null;
+    const selectedChanged = !oldSel || !newSel || !matched || rawItemSig(oldSel) !== rawItemSig(newSel) || rm.selectedIdx !== newSelIdx;
+    const prevCache = rm.partCache || Object.create(null);
+    const staleCache = new Set();
+    for (const key of Object.keys(prevCache)) {
+        const oldIt = oldItems[Number(key)];
+        const newIt = oldItems && newItems.find((it) => it && oldIt && sameRawSource(oldIt, it));
+        if (!newIt || !oldIt || rawItemSig(oldIt) !== rawItemSig(newIt)) staleCache.add(Number(key));
+    }
+    rm.data = res;
+    rm.dataRev = (rm.dataRev || 0) + 1;
+    rm._railCache = null;
+    rm._tapeCache = null;
+    rm.scrollToRow = undefined; // keep the current rail/reader scroll position across appended sources
+    rm.selectedIdx = newSelIdx >= 0 ? newSelIdx : 0;
+    for (const idx of staleCache) delete rm.partCache[idx];
+    if (selectedChanged) {
+        rm.partCacheOrder = (rm.partCacheOrder || []).filter((idx) => rm.partCache[idx]);
+        if (newSel && newItems.length > 0) {
+            delete rm.partCache[rm.selectedIdx];
+            loadRawPart(env, rm, newSel, false);
+        } else if (!newSel) {
+            rm.partState = null;
+            rm.partLoading = false;
+            rm.partRev = (rm.partRev || 0) + 1;
+            S.bump(env);
+        }
+    }
+    S.bump(env);
+    return true;
+}
+
+function clearRawRefreshTimer(rm) {
+    const ctrl = rm && rm.refreshCtrl;
+    if (ctrl && ctrl.timer != null) {
+        clearTimeout(ctrl.timer);
+        ctrl.timer = null;
+    }
+}
+
+function runRawRefresh(env, rm) {
+    if (!rm || env.state.rawModal !== rm) return;
+    const ctrl = rm.refreshCtrl;
+    if (!ctrl || ctrl.inFlight || !ctrl.pending) return;
+    clearRawRefreshTimer(rm);
+    ctrl.pending = false;
+    ctrl.inFlight = true;
+    ctrl.lastStartMs = Date.now();
+    ctrl.generation = (ctrl.generation || 0) + 1;
+    const generation = ctrl.generation;
+    const modalSeq = rm.seq;
+    task.spawn(async () => {
+        const res = await analyze.fetchRawIndex(env, rm.sid);
+        if (env.state.rawModal !== rm || rm.seq !== modalSeq || ctrl.generation !== generation) {
+            ctrl.inFlight = false;
+            return;
+        }
+        if (res && res.ok && Array.isArray(res.items)) applyRawDataRefresh(env, rm, res);
+        ctrl.inFlight = false;
+        if (env.state.rawModal !== rm) return;
+        if (ctrl.pending) {
+            if (ctrl.immediatePending) {
+                ctrl.immediatePending = false;
+                runRawRefresh(env, rm);
+            } else {
+                const elapsed = Date.now() - ctrl.lastStartMs;
+                const delay = elapsed < RAW_REFRESH_THROTTLE_MS ? RAW_REFRESH_THROTTLE_MS - elapsed : 0;
+                if (delay > 0) {
+                    if (ctrl.timer == null) {
+                        ctrl.timer = setTimeout(() => {
+                            ctrl.timer = null;
+                            if (env.state.rawModal === rm) runRawRefresh(env, rm);
+                        }, delay);
+                    }
+                } else {
+                    runRawRefresh(env, rm);
+                }
+            }
+        }
+    });
+}
+
+function scheduleRawRefresh(env, rm, immediate) {
+    if (!rm || env.state.rawModal !== rm) return;
+    const ctrl = rm.refreshCtrl || (rm.refreshCtrl = { inFlight: false, timer: null, pending: false, immediatePending: false, lastStartMs: 0, generation: 0 });
+    if (immediate) {
+        ctrl.immediatePending = true;
+        ctrl.pending = true;
+        clearRawRefreshTimer(rm);
+        if (!ctrl.inFlight) runRawRefresh(env, rm);
+        return;
+    }
+    ctrl.pending = true;
+    if (ctrl.inFlight || ctrl.timer != null) return;
+    const elapsed = ctrl.lastStartMs > 0 ? Date.now() - ctrl.lastStartMs : RAW_REFRESH_THROTTLE_MS;
+    const delay = elapsed < RAW_REFRESH_THROTTLE_MS ? RAW_REFRESH_THROTTLE_MS - elapsed : 0;
+    if (delay > 0) {
+        ctrl.timer = setTimeout(() => {
+            ctrl.timer = null;
+            if (env.state.rawModal === rm) runRawRefresh(env, rm);
+        }, delay);
+    } else {
+        runRawRefresh(env, rm);
+    }
+}
+
+function refreshRawModal(env, immediate) {
+    const rm = env.state && env.state.rawModal;
+    if (!rm) return;
+    scheduleRawRefresh(env, rm, !!immediate);
+}
+
 function selectPartFromNav(env, rm, target) {
     if (env.state.rawModal !== rm) return;
     if (rm.filter !== "all" && rm.filter !== target.slot) {
@@ -317,6 +491,8 @@ function openRawModal(env, sid, targetItem) {
             sid,
             filter: "all",
             data: idxRes,
+            dataRev: 0,
+            refreshCtrl: null,
             selectedIdx: picked ? picked.idx : 0,
             hover: S.HOVER_IDLE,
             scrollToRow: undefined,
@@ -345,6 +521,7 @@ function openRawModal(env, sid, targetItem) {
 
 function closeRawModal(env) {
     if (env.state.rawModal) {
+        clearRawRefreshTimer(env.state.rawModal);
         S.clearHover(env.state.rawModal);
         releaseRawPreviews(env, env.state.rawModal);
         env.state.rawModal = null;
@@ -372,7 +549,7 @@ function rawDialog(env, view) {
 
     const railNode = view.Memo(
         `rm-rail-${rm.filter}`,
-        `${rm.seq}:${rm.filter}:${pal.key}:${localeId}:${curSelRow}:${curHovRow}:${rm.scrollToRow ?? -1}`,
+        `${rm.seq}:${rm.filter}:${rm.dataRev || 0}:${pal.key}:${localeId}:${curSelRow}:${curHovRow}:${rm.scrollToRow ?? -1}`,
         () => {
             if (railEntries.length === 0) {
                 return ui.box({ w: 276, shrink: false, h: "full", py: 32, center: true }, [
@@ -433,7 +610,7 @@ function rawDialog(env, view) {
                     gap: 1,
                     count: railEntries.length,
                     estimatedRowHeight: 32,
-                    version: `${rm.seq}:${rm.filter}:${railEntries.length}:${pal.key}:${localeId}`,
+                    version: `${rm.seq}:${rm.filter}:${rm.dataRev || 0}:${railEntries.length}:${pal.key}:${localeId}`,
                     rowVersions: rc.rowVersions,
                     rowKey: (ri) => (railEntries[ri] ? railEntries[ri].key : String(ri)),
                     renderRow: renderRailRow,
@@ -628,7 +805,7 @@ function rawDialog(env, view) {
         ui.dialogHeader({ title: env.I18n.T("rawModal.title"), closeLabel: env.I18n.T("action.close"), wrapTitle: false })
     );
 
-    const filterBar = view.Memo("rm-filter-bar", `${rm.seq}:${rm.filter}:${pal.key}:${localeId}`, () => {
+    const filterBar = view.Memo("rm-filter-bar", `${rm.seq}:${rm.filter}:${rm.dataRev || 0}:${pal.key}:${localeId}`, () => {
         const I18n = env.I18n;
         const summaryText = `${I18n.T("rawModal.partCount", { count: allItems.length })} \u00b7 ${data.measuredPrompt > 0 ? analyze.fmtTok(data.measuredPrompt) : `~${analyze.fmtTok(totalTok)}`}`;
         const filterTab = (key, id, label, keepSelection) => {
@@ -688,13 +865,14 @@ function rawDialog(env, view) {
 
 function create(shared) {
     S = shared;
-    return { openRawModal, closeRawModal, rawDialog };
+    return { openRawModal, closeRawModal, refreshRawModal, rawDialog };
 }
 
 module.exports = {
     create,
     openRawModal,
     closeRawModal,
+    refreshRawModal,
     rawDialog,
     findMatchingRawPart,
     buildRailEntries,

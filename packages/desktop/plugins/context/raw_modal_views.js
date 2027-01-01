@@ -147,7 +147,8 @@ function buildOrderTape(S, env, view, pal, localeId, rm, allItems, totalTok, hov
         hovBinSig = first === -1 ? "-2" : extra ? `${first}${extra}` : String(first);
     }
 
-    const tapeBar = view.Memo("rm-rt-bar", `${rm.seq}:${rm.selectedIdx}:${pal.key}:${localeId}:${hovBinSig}`, () => {
+    const tapeSig = `${bins.length}:${bins.map((b) => `${b.startIdx}-${b.endIdx}:${b.weight.toFixed(3)}:${b.slot}:${b.rep ? `${b.rep.idx}:${b.rep.cat}` : ""}`).join("|")}`;
+    const tapeBar = view.Memo("rm-rt-bar", `${rm.seq}:${rm.selectedIdx}:${rm.dataRev || 0}:${pal.key}:${localeId}:${hovBinSig}:${tapeSig}`, () => {
         const segs = [];
         let prevSlot = null;
         for (let i = 0; i < bins.length; i++) {
@@ -160,8 +161,9 @@ function buildOrderTape(S, env, view, pal, localeId, rm, allItems, totalTok, hov
             const isHov = hovIdx !== null && hovIdx >= b.startIdx && hovIdx <= b.endIdx;
             const segState = isSel ? 3 : isHov ? 2 : hovIdx !== null ? 1 : 0;
             const target = b.rep;
+            const segSig = target ? `${target.idx}:${target.cat}:${b.weight.toFixed(3)}:${b.startIdx}-${b.endIdx}` : "";
             segs.push(
-                view.Memo(`rm-rt-${i}`, `${rm.seq}:${rm.selectedIdx}:${pal.key}:${localeId}:${segState}`, () =>
+                view.Memo(`rm-rt-${i}`, `${rm.seq}:${rm.selectedIdx}:${rm.dataRev || 0}:${pal.key}:${localeId}:${segState}:${segSig}`, () =>
                     ui.box({
                         key: `rt-b-${i}`,
                         role: "button",
@@ -185,7 +187,7 @@ function buildOrderTape(S, env, view, pal, localeId, rm, allItems, totalTok, hov
     });
 
     const active = allItems[hovIdx !== null ? hovIdx : rm.selectedIdx] || allItems[0];
-    const readout = view.Memo("rm-rt-readout", `${rm.seq}:${active ? active.idx : -1}:${pal.key}:${localeId}`, () => {
+    const readout = view.Memo("rm-rt-readout", `${rm.seq}:${active ? `${active.idx}:${active.title}:${active.cat}:${active.offsetTok}:${active.estTok}` : -1}:${rm.dataRev || 0}:${pal.key}:${localeId}`, () => {
         const activeCat = active ? palette.cat(pal, active.cat) : null;
         const offPct = active ? Math.round((active.offsetTok / safeTot) * 100) : 0;
         return ui.row({ w: "full", h: 14, align: "center", justify: "between", gap: 12 }, [
