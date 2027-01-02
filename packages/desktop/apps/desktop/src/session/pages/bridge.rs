@@ -272,6 +272,7 @@ impl App {
     /// the stale cursor and falls back once to a cursor-less newest-page fetch instead of looping
     /// on 400s or leaving the session stuck on "Working".
     pub(super) fn before_page_failed(&mut self, key: Key, cursor: String, error: WireError, tx: &mut rune::Tx) -> bool {
+        self.jump_top_failed(&key.id, tx);
         let invalid_cursor = error.is_invalid_cursor_error()
             || matches!(error.kind, WireKind::Status { status: 400, tag: None, message: None });
         let awaited_bridge = self.pages.bridges.get(&key.id).is_some_and(|h| h.awaits(&cursor));

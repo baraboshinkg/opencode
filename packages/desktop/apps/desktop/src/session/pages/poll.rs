@@ -155,6 +155,9 @@ impl crate::App {
         let crate::Route::Session { id, .. } = Tracked::untracked(&self.route) else {
             return true;
         };
+        if self.jump_top_halted(id) {
+            return true;
+        }
         let pages = Tracked::untracked(&self.pages);
         let near = pages.near_top.borrow();
         if near.wants_poll(id) { return false; }
@@ -246,8 +249,19 @@ impl crate::App {
             pages.stall != Stall::Quiet || pages.pool.as_ref().is_some_and(Pages::is_stalled);
 
         // O(1) idle fast exit: no delivered pages, no opening/stalled/timed state, shown session
-        // already settled, no history request is due, and `cold_pack` has no due poll.
-        if !pool_pending && !opening_active && !has_timed && !stalled {
+        // already settled, no history request is due, and `cold_pack` has no due poll. A top-arrow
+        // operation is driven while jumping, or reconciled to the routed session when stale.
+        let shown_active = match Tracked::untracked(&self.route) {
+            crate::Route::Session { id, server } if server == active_srv => Some(id.as_str()),
+            _ => None,
+        };
+        if !pool_pending
+            && !opening_active
+            && !has_timed
+            && !stalled
+            && !self.jump_top_active()
+            && !self.jump_top_needs_tick(shown_active)
+        {
             let launch = Tracked::untracked(&self.launch);
             let shown_idle = matches!(
                 launch.page_tab,
@@ -494,6 +508,7 @@ impl crate::App {
                 Tracked::untracked(&self.pages).has_timed.set(true);
             }
         }
+        let jump_changed = self.poll_jump_top(tx);
         let older_changed = self.load_older(tx, shown > 0);
         let pack_changed = self.poll_cold_pack(tx);
         let next_probe = if !pack_changed
@@ -534,6 +549,6 @@ impl crate::App {
         Tracked::untracked(&self.pages)
             .cold_pack_probe
             .set(next_probe);
-        changed | older_changed | pack_changed
+        changed | jump_changed | older_changed | pack_changed
     }
 }

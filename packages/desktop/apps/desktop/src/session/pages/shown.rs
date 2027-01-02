@@ -464,7 +464,12 @@ impl crate::App {
     /// Steps `id`'s history and carries out what it asks for. True when what shows changed.
     pub(super) fn step_history(&mut self, id: &str, event: HistoryEvent<'_>, tx: &mut rune::Tx) -> bool {
         let server = self.pages.server().to_owned();
+        let was_failed = matches!(self.pages.histories.get(&server, id), Some(super::History::Failed { .. }));
         let effects = self.pages.histories.step(&server, id, event);
+        let now_failed = matches!(self.pages.histories.get(&server, id), Some(super::History::Failed { .. }));
+        if !was_failed && now_failed {
+            self.jump_top_failed(id, tx);
+        }
         if is_timed_history(self.pages.histories.get(&server, id)) {
             self.pages.has_timed.set(true);
         }

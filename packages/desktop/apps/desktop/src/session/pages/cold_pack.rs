@@ -189,6 +189,7 @@ impl App {
         // Enter `Settling` just like `land_polled_page` on `page.history`: wait one frame for
         // anchoring to commit, then reconcile proximity from raw state and drawn rects.
         self.pages.note_page_landed(id, tx);
+        self.jump_top_landed(id, tx);
         if !self.land_place(id, tx) {
             self.timeline_fx.ends.progress(id);
         }
@@ -326,6 +327,7 @@ impl App {
     /// open session's timeline nears the top (`NearTopState`).
     pub(super) fn load_older(&mut self, tx: &mut rune::Tx, landed_this_poll: bool) -> bool {
         let Route::Session { id, .. } = &*self.route else { return false };
+        if self.jump_top_halted(id) { return false; }
         let ends = Tracked::untracked(&self.timeline_fx.ends);
         let at_end_or_due = ends.at_end(id) || ends.due(id);
         let rect_near = ends

@@ -508,6 +508,16 @@ pub trait TimelineHost: Sized + 'static {
     fn more_above(&self, _session: &str) -> bool {
         false
     }
+    /// Whether the top arrow's native cursor-paging operation is running for `session`.
+    fn jumping_to_start(&self, _session: &str) -> bool { false }
+    /// Whether `session`'s timeline stands at its top (`offset <= 0.5 pt`).
+    fn at_timeline_top(&self, _session: &str) -> bool { true }
+    /// Whether the top arrow shows: while jumping, with pages left above, or away from the top.
+    fn top_arrow_shown(&self, session: &str) -> bool {
+        self.jumping_to_start(session) || self.more_above(session) || !self.at_timeline_top(session)
+    }
+    fn toggle_jump_to_start(&mut self, _session: &str, _tx: &mut Tx) {}
+    fn on_timeline_scroll_top(&mut self, _session: &str, _at_top: bool) -> bool { false }
     /// Whether an assistive client reads the window: what only a screen reader uses (a turn's
     /// heading) is built only then, and costs nothing without one. A change re-runs the rows.
     fn assistive(&self) -> bool {

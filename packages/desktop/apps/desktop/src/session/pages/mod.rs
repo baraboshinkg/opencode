@@ -28,6 +28,7 @@ pub(crate) mod bridge;
 mod cache_ref;
 pub(crate) mod cold_pack;
 mod early;
+pub(crate) mod jump_top;
 mod machines;
 mod poll;
 mod ready;
@@ -787,6 +788,7 @@ impl crate::App {
             }
             // Wait one frame for layout/anchoring before reconciling proximity for the next page.
             self.pages.note_page_landed(&id, tx);
+            self.jump_top_landed(&id, tx);
             if self.timeline_fx.ends.due(&id) { tx.wake_after(Duration::ZERO); }
             self.context_window_landed(&id);
         }

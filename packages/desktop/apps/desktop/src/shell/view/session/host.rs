@@ -632,6 +632,18 @@ impl session_view::TimelineHost for App {
     fn more_above(&self, session: &str) -> bool {
         state::more_above(self, session)
     }
+    fn jumping_to_start(&self, session: &str) -> bool {
+        self.jump_top_jumping(session)
+    }
+    fn at_timeline_top(&self, session: &str) -> bool {
+        self.jump_top_at_top(session)
+    }
+    fn toggle_jump_to_start(&mut self, session: &str, tx: &mut Tx) {
+        self.jump_top_toggle(session, tx);
+    }
+    fn on_timeline_scroll_top(&mut self, session: &str, at_top: bool) -> bool {
+        self.jump_top_scroll_top(session, at_top)
+    }
     fn on_timeline_near_top(&mut self, session: &str, near_top: bool) -> bool {
         super::pose::on_near_top(self, session, near_top)
     }

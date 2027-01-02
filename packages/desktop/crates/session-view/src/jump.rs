@@ -3,6 +3,7 @@
 //! the timeline follows new content again once it lands.
 mod bytes;
 pub mod styles;
+mod top;
 
 use std::collections::{HashMap, HashSet};
 
@@ -520,9 +521,15 @@ pub fn timeline_scroll_with_top<S: TimelineHost>(
     top: f32,
 ) -> El {
     let edge = s.knobs().get(&crate::knobs::COMPOSER_FADE);
+    let top_id = id.to_owned();
     let mut scroll = scroll
         .on_far_from_bottom_if(THRESHOLD, s.timeline_frame(), far::<S>(id))
-        .on_at_bottom_if(at_end::<S>(id));
+        .on_at_bottom_if(at_end::<S>(id))
+        .on_scroll_offset_state(move |s: &mut S, pos, tx| {
+            if !s.on_timeline_scroll_top(&top_id, pos.offset[1] <= 0.5) {
+                tx.live_only();
+            }
+        });
     if !crate::timeline::EAGER_ROWS.get()
         && let Some(layer_id) = s.timeline_pose_layer_id(p, id)
     {
@@ -751,14 +758,17 @@ pub fn over_scroll_counted<S: TimelineHost>(s: &S, p: &Pal, id: &str, scroll_fad
         )
         .children(overlay)
         // Over the timeline's top edge, not in it: a row there would move what's on screen.
+        // Below the top arrow when it shows so its stop control stays uncovered, and painted
+        // before the arrow so the arrow is the topmost target in its own rectangle.
         .children((s.loading_older(id) && !s.ends().at_end(id) && !s.ends().due(id)).then(|| {
             row()
                 .key("older-loading")
-                .pin(Some(0.0), Some(top + 12.0), Some(0.0), None)
+                .pin(Some(0.0), Some(top + if s.top_arrow_shown(id) { 46.0 } else { 12.0 }), Some(0.0), None)
                 .center()
                 .inert()
                 .child(older_loading_pill(p, s.software_decorative_reduced()))
         }))
+        .children(top::overlay(s, p, id, top))
 }
 
 fn older_loading_pill(p: &Pal, sw_quiet: bool) -> El {

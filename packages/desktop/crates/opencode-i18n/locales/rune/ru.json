@@ -176,6 +176,8 @@
   "rune.session.interceptedCopy": "Вместо этого сервера отвечает сеть (страница входа?) · показано то, что загрузилось",
   "rune.session.mention.open": "Открыть сессию {{id}}",
   "rune.session.mention.openTitled": "Открыть сессию «{{title}}»\n{{id}}",
+  "rune.session.jumpToStart": "В самый верх",
+  "rune.session.stopJumpToStart": "Остановить загрузку ранних сообщений",
   "rune.session.offlineCopy": "Не удаётся подключиться к серверу · показано то, что было загружено",
   "rune.session.reconnecting": "Повторное подключение…",
   "rune.session.slowCopy": "Этот сервер отвечает медленно · показано то, что было сохранено",

@@ -167,6 +167,9 @@ pub enum HistoryEvent<'a> {
     InvalidCursor { sent: &'a str, exhaust: bool },
     /// An in-flight history read for `sent` belonged to an older connection epoch and was discarded.
     Discarded { sent: &'a str, now: Instant },
+    /// An in-flight history read for `sent` was cancelled by the reader. Its cursor stays available
+    /// for a later explicit retry, and a late response for it is not merged.
+    Cancelled { sent: &'a str },
     /// The transcript was replaced by a newer read that does not adjoin what was loaded, leaving
     /// `cursor` above it (`None`: the start): older pages continue from there.
     Replaced { cursor: Option<String> },
@@ -271,6 +274,10 @@ impl History {
                 Replace(History::Filling { cursor: expected.clone(), oldest: oldest.clone(), attempt: seq.next(), at: now }),
                 Effects::two(Read { key: None, cursor: expected.clone(), limit: FIRST }, WakeAfter(LOAD_TIMEOUT)),
             ),
+            (Some(History::Filling { cursor, oldest, .. }), HistoryEvent::Cancelled { sent }) if sent == cursor => (
+                Replace(History::Idle { cursor: cursor.clone(), oldest: oldest.clone() }),
+                Effects::none(),
+            ),
             (Some(History::Filling { cursor, oldest, at, .. }), HistoryEvent::Tick { now }) => {
                 let waited = now.saturating_duration_since(*at);
                 if waited >= LOAD_TIMEOUT {
@@ -306,6 +313,10 @@ impl History {
             (Some(History::Loading { cursor: expected, oldest, .. }), HistoryEvent::Discarded { sent, .. }) if sent == expected => (
                 Replace(History::Idle { cursor: expected.clone(), oldest: oldest.clone() }),
                 Effects::one(Repaint),
+            ),
+            (Some(History::Loading { cursor, oldest, .. }), HistoryEvent::Cancelled { sent }) if sent == cursor => (
+                Replace(History::Idle { cursor: cursor.clone(), oldest: oldest.clone() }),
+                Effects::none(),
             ),
             (Some(History::Loading { cursor, oldest, attempt, at, slow }), HistoryEvent::Tick { now }) => {
                 let waited = now.saturating_duration_since(*at);
